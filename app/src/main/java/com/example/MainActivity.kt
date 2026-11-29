@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -138,7 +138,7 @@ private data class PendingShortcut(
   val commandId: Int,
 )
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
   private var shortcutSeq = 0
   private var pendingShortcutEvent by mutableStateOf<PendingShortcut?>(null)
 
@@ -605,6 +605,7 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
       onSelectDiscoveredEsp = viewModel::selectDiscoveredEsp,
       onAutoSwitchModeChange = viewModel::setAutoSwitchMode,
       onAlertOnHubDisconnectChange = viewModel::setAlertOnHubDisconnect,
+      onBiometricLockChange = viewModel::setBiometricLockEnabled,
       isCheckingUpdate = uiState.isCheckingUpdate,
       updateCheckStatus = uiState.updateCheckStatus,
       apkDownloadState = uiState.apkDownloadState,

@@ -2349,6 +2349,10 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { prefsRepo.setAlertOnHubDisconnect(enabled) }
   }
 
+  fun setBiometricLockEnabled(enabled: Boolean) {
+    viewModelScope.launch { prefsRepo.setBiometricLockEnabled(enabled) }
+  }
+
   fun setEnergyCurrency(currency: String) {
     viewModelScope.launch { prefsRepo.setEnergyCurrency(currency) }
   }
@@ -2895,6 +2899,7 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
               autoSwitchMode = p.autoSwitchMode,
               alertOnHubDisconnect = p.alertOnHubDisconnect,
               energyCurrency = p.energyCurrency,
+              biometricLockEnabled = p.biometricLockEnabled,
             ),
           stripConfig = sNow.stripConfig,
         )

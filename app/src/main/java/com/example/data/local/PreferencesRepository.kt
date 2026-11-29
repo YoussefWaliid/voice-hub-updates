@@ -53,6 +53,7 @@ data class UserPreferences(
   val autoSwitchMode: Boolean = false,
   val alertOnHubDisconnect: Boolean = true,
   val energyCurrency: String = "EGP",
+  val biometricLockEnabled: Boolean = false,
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -86,6 +87,7 @@ class PreferencesRepository(private val context: Context) {
     val AUTO_SWITCH_MODE = booleanPreferencesKey("auto_switch_mode")
     val ALERT_ON_HUB_DISCONNECT = booleanPreferencesKey("alert_on_hub_disconnect")
     val ENERGY_CURRENCY = stringPreferencesKey("energy_currency")
+    val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
   }
 
   val preferencesFlow: Flow<UserPreferences> =
@@ -131,8 +133,13 @@ class PreferencesRepository(private val context: Context) {
         autoSwitchMode = prefs[Keys.AUTO_SWITCH_MODE] ?: false,
         alertOnHubDisconnect = prefs[Keys.ALERT_ON_HUB_DISCONNECT] ?: true,
         energyCurrency = prefs[Keys.ENERGY_CURRENCY]?.takeIf { it.isNotBlank() } ?: "EGP",
+        biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
       )
     }
+
+  suspend fun setBiometricLockEnabled(enabled: Boolean) {
+    context.dataStore.edit { it[Keys.BIOMETRIC_LOCK_ENABLED] = enabled }
+  }
 
   suspend fun setConnectionMode(mode: ConnectionMode) {
     context.dataStore.edit { it[Keys.CONNECTION_MODE] = mode.name }
@@ -334,6 +341,7 @@ class PreferencesRepository(private val context: Context) {
       if (backup.energyCurrency.isNotBlank()) {
         prefs[Keys.ENERGY_CURRENCY] = backup.energyCurrency.trim().take(8)
       }
+      prefs[Keys.BIOMETRIC_LOCK_ENABLED] = backup.biometricLockEnabled
     }
   }
 

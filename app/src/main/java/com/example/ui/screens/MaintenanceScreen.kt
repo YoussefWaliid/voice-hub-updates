@@ -77,7 +77,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
+import com.example.ui.util.BiometricAuthHelper
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -524,6 +527,7 @@ private fun DeviceSubScreen(
 ) {
   val ext = LocalVoiceHubColors.current
   val s = LocalAppStrings.current
+  val context = LocalContext.current
   var showRebootConfirm by remember { mutableStateOf(false) }
   val info = uiState.deviceInfo
 
@@ -663,7 +667,24 @@ private fun DeviceSubScreen(
         Button(
           onClick = {
             showRebootConfirm = false
-            onRebootDevice()
+            if (uiState.prefs.biometricLockEnabled) {
+              val act = context as? FragmentActivity
+              if (act != null && BiometricAuthHelper.canAuthenticate(act)) {
+                BiometricAuthHelper.authenticate(
+                  activity = act,
+                  title = s.smart.biometricAuthPromptTitle,
+                  subtitle = s.rebootConfirmTitle,
+                  onSuccess = { onRebootDevice() },
+                  onFailure = { err ->
+                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                  },
+                )
+              } else {
+                onRebootDevice()
+              }
+            } else {
+              onRebootDevice()
+            }
           },
           colors = ButtonDefaults.buttonColors(containerColor = ext.bad, contentColor = Color.White),
         ) {

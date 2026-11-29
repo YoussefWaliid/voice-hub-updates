@@ -395,6 +395,15 @@ data class SmartStrings(
   val energyBasedOnLiveLoad: String,
   val energyPerHourSuffix: String,
   val energyPerMonthSuffix: String,
+  val biometricLockTitle: String,
+  val biometricLockDesc: String,
+  val biometricAuthPromptTitle: String,
+  val biometricAuthPromptSubtitle: String,
+  val biometricNotAvailable: String,
+  val micBtnContentDesc: String,
+  val micPromptText: String,
+  val micPermissionRequired: String,
+  val micListening: String,
 )
 
 val EnglishSmartStrings =
@@ -428,6 +437,15 @@ val EnglishSmartStrings =
     energyBasedOnLiveLoad = "Projected from live load",
     energyPerHourSuffix = "/hr",
     energyPerMonthSuffix = "/mo",
+    biometricLockTitle = "Biometric Lock (Dangerous Actions)",
+    biometricLockDesc = "Require fingerprint or PIN before executing Everything Off, PC Off, or Rebooting ESP32.",
+    biometricAuthPromptTitle = "Authentication Required",
+    biometricAuthPromptSubtitle = "Confirm your identity to execute this sensitive action",
+    biometricNotAvailable = "Biometric/PIN authentication is not set up on this device.",
+    micBtnContentDesc = "Voice Command via Microphone",
+    micPromptText = "Speak an ESP32 command...",
+    micPermissionRequired = "Microphone permission is required for voice recognition.",
+    micListening = "Listening...",
   )
 
 val ArabicSmartStrings =
@@ -461,6 +479,15 @@ val ArabicSmartStrings =
     energyBasedOnLiveLoad = "تقدير حسب السحب المباشر الآن",
     energyPerHourSuffix = "/ساعة",
     energyPerMonthSuffix = "/شهر",
+    biometricLockTitle = "قفل بالبصمة للأزرار الخطيرة",
+    biometricLockDesc = "يطلب بصمتك أو رمز القفل قبل تنفيذ إطفاء الكل أو قفل الكمبيوتر أو إعادة تشغيل الجهاز.",
+    biometricAuthPromptTitle = "تأكيد الهوية مطلوب",
+    biometricAuthPromptSubtitle = "أكّد بصمتك لتنفيذ هذا الإجراء الحساس",
+    biometricNotAvailable = "البصمة أو رمز القفل غير متوفر أو غير مفعّل على هذا الجهاز.",
+    micBtnContentDesc = "أمر صوتي عبر الميكروفون",
+    micPromptText = "تحدث بأمر للـ ESP32...",
+    micPermissionRequired = "إذن الميكروفون مطلوب لاستقبال الأوامر الصوتية.",
+    micListening = "جاري الاستماع...",
   )
 
 @Immutable
@@ -826,13 +853,13 @@ val EnglishStripStrings =
     stripRawFrameTitle = "Raw MTTL Frame",
     stripRenameStripTitle = "Rename Power Strip",
     stripRenameOutletsTitle = "Rename Outlets",
-    energyEyebrow = "CONSUMPTION",
+    energyEyebrow = "Consumption",
     energyTitle = "Energy & Cost",
     energy7Days = "7 days",
     energy30Days = "30 days",
     energy90Days = "90 days",
-    energyTotalUsed = "TOTAL USED",
-    energyEstCost = "ESTIMATED COST",
+    energyTotalUsed = "Total Energy",
+    energyEstCost = "Estimated Cost",
     energyAvgDay = "Avg",
     energyTariffBtn = "Tariff",
     energyTariffUnit = "EGP / kWh",

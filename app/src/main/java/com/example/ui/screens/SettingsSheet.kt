@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Search
@@ -111,6 +112,7 @@ fun SettingsBottomSheet(
   onSelectDiscoveredEsp: (String) -> Unit,
   onAutoSwitchModeChange: (Boolean) -> Unit,
   onAlertOnHubDisconnectChange: (Boolean) -> Unit,
+  onBiometricLockChange: (Boolean) -> Unit = {},
   isCheckingUpdate: Boolean,
   updateCheckStatus: UpdateCheckStatus?,
   apkDownloadState: ApkDownloadState,
@@ -705,6 +707,44 @@ fun SettingsBottomSheet(
             checked = prefs.alertOnHubDisconnect,
             onCheckedChange = onAlertOnHubDisconnectChange,
             modifier = Modifier.testTag("settings_disconnect_alert_switch"),
+          )
+        }
+      }
+
+      // Biometric Lock for Critical Actions (All OFF, PC OFF, ESP32 Reboot)
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Icon(
+              Icons.Rounded.Fingerprint,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(s.smart.biometricLockTitle, style = MaterialTheme.typography.titleSmall)
+              Text(
+                s.smart.biometricLockDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          Switch(
+            checked = prefs.biometricLockEnabled,
+            onCheckedChange = onBiometricLockChange,
+            modifier = Modifier.testTag("settings_biometric_lock_switch"),
           )
         }
       }

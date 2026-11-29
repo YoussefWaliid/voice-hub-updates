@@ -42,6 +42,20 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.SwapHoriz
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import com.example.ui.util.BiometricAuthHelper
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -141,6 +155,7 @@ fun ControlScreen(
   val s = LocalAppStrings.current
   val haptics = LocalHapticFeedback.current
   val hapticsEnabled = uiState.prefs.hapticsEnabled
+  val context = LocalContext.current
 
   var editCommandsMode by remember { mutableStateOf(false) }
   var pendingConfirm by remember { mutableStateOf<PendingConfirmAction?>(null) }
@@ -819,12 +834,34 @@ fun ControlScreen(
       confirmButton = {
         Button(
           onClick = {
+            val confirmedAction = action
             pendingConfirm = null
-            when (action) {
-              PendingConfirmAction.EVERYTHING_OFF -> onExecuteKillAll()
-              PendingConfirmAction.STRIP_ALL_OFF -> onStripAll(false)
-              PendingConfirmAction.PC_OFF -> onPcAction(ControlSlot.PC_OFF)
-              PendingConfirmAction.PC_SLEEP -> onPcAction(ControlSlot.PC_SLEEP)
+            val executeConfirmedAction = {
+              when (confirmedAction) {
+                PendingConfirmAction.EVERYTHING_OFF -> onExecuteKillAll()
+                PendingConfirmAction.STRIP_ALL_OFF -> onStripAll(false)
+                PendingConfirmAction.PC_OFF -> onPcAction(ControlSlot.PC_OFF)
+                PendingConfirmAction.PC_SLEEP -> onPcAction(ControlSlot.PC_SLEEP)
+              }
+            }
+
+            if (uiState.prefs.biometricLockEnabled) {
+              val act = context as? FragmentActivity
+              if (act != null && BiometricAuthHelper.canAuthenticate(act)) {
+                BiometricAuthHelper.authenticate(
+                  activity = act,
+                  title = s.smart.biometricAuthPromptTitle,
+                  subtitle = title,
+                  onSuccess = executeConfirmedAction,
+                  onFailure = { err ->
+                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                  },
+                )
+              } else {
+                executeConfirmedAction()
+              }
+            } else {
+              executeConfirmedAction()
             }
           },
           colors =
@@ -1425,8 +1462,69 @@ private fun AssistantInputBar(
   hapticsEnabled: Boolean,
   onSendPhrase: (String) -> Unit,
 ) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
   val haptics = LocalHapticFeedback.current
   var assistantPhrase by remember { mutableStateOf("") }
+
+  val speechLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+      if (result.resultCode == Activity.RESULT_OK) {
+        val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+        val spokenText = matches?.firstOrNull()?.trim()
+        if (!spokenText.isNullOrBlank()) {
+          performHaptic(haptics, hapticsEnabled)
+          assistantPhrase = spokenText
+          onSendPhrase(spokenText)
+        }
+      }
+    }
+
+  val permissionLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.RequestPermission(),
+    ) { isGranted ->
+      if (isGranted) {
+        val intent =
+          Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, s.smart.micPromptText)
+          }
+        try {
+          speechLauncher.launch(intent)
+        } catch (_: Exception) {
+          Toast.makeText(context, s.smart.micListening, Toast.LENGTH_SHORT).show()
+        }
+      } else {
+        Toast.makeText(context, s.smart.micPermissionRequired, Toast.LENGTH_SHORT).show()
+      }
+    }
+
+  val onMicClick = {
+    performHaptic(haptics, hapticsEnabled)
+    val hasPermission =
+      ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.RECORD_AUDIO,
+      ) == PackageManager.PERMISSION_GRANTED
+
+    if (hasPermission) {
+      val intent =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+          putExtra(RecognizerIntent.EXTRA_PROMPT, s.smart.micPromptText)
+        }
+      try {
+        speechLauncher.launch(intent)
+      } catch (_: Exception) {
+        Toast.makeText(context, s.smart.micListening, Toast.LENGTH_SHORT).show()
+      }
+    } else {
+      permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+  }
 
   Surface(
     color = MaterialTheme.colorScheme.surface,
@@ -1464,6 +1562,21 @@ private fun AssistantInputBar(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.weight(1f).testTag("assistant_phrase_input"),
       )
+      IconButton(
+        onClick = onMicClick,
+        modifier =
+          Modifier
+            .size(48.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .testTag("assistant_phrase_mic"),
+      ) {
+        Icon(
+          Icons.Rounded.Mic,
+          contentDescription = s.smart.micBtnContentDesc,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(22.dp),
+        )
+      }
       Button(
         onClick = {
           if (assistantPhrase.isNotBlank()) {
