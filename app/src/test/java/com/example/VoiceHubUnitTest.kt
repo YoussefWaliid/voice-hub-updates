@@ -32,6 +32,7 @@ class VoiceHubUnitTest {
     assertEquals("bc11c1a6.ala.eu-central-1.emqxsl.com", prefs.mqttHost)
     assertEquals(8883, prefs.mqttPort)
     assertEquals("youssef-va-4827", prefs.mqttPrefix)
+    assertEquals("YoussefWaliid/voice-hub-updates", prefs.updateCheckUrl)
   }
 
   @Test

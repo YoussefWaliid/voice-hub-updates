@@ -43,7 +43,7 @@ data class UserPreferences(
   val hapticsEnabled: Boolean = true,
   val relayMappingMode: RelayMappingMode = RelayMappingMode.AUTO,
   val detectedDeviceRelays: Map<String, Int> = emptyMap(),
-  val updateCheckUrl: String = "",
+  val updateCheckUrl: String = PreferencesRepository.DEFAULT_UPDATE_REPO,
   val autoCheckUpdates: Boolean = true,
   val skippedUpdateVersion: String = "",
 )
@@ -109,7 +109,7 @@ class PreferencesRepository(private val context: Context) {
             RelayMappingMode.entries.firstOrNull { it.name == name }
           } ?: RelayMappingMode.AUTO,
         detectedDeviceRelays = parseStringIntMap(prefs[Keys.DETECTED_DEVICE_RELAYS]),
-        updateCheckUrl = prefs[Keys.UPDATE_CHECK_URL].orEmpty(),
+        updateCheckUrl = prefs[Keys.UPDATE_CHECK_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_UPDATE_REPO,
         autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
         skippedUpdateVersion = prefs[Keys.SKIPPED_UPDATE_VERSION].orEmpty(),
       )
@@ -311,6 +311,7 @@ class PreferencesRepository(private val context: Context) {
     const val DEFAULT_MQTT_USER = "admin"
     const val DEFAULT_MQTT_PASS = "12345678"
     const val DEFAULT_MQTT_PREFIX = "youssef-va-4827"
+    const val DEFAULT_UPDATE_REPO = "YoussefWaliid/voice-hub-updates"
 
     fun normalizeHostInput(input: String): String {
       var trimmed = input.trim()
