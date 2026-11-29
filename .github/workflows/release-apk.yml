@@ -71,23 +71,91 @@ jobs:
             fi
           fi
 
+      - name: Compute next release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - << 'PY'
+          import json
+          import os
+          import re
+          import subprocess
+
+          with open("app/build.gradle.kts", "r", encoding="utf-8") as f:
+            gradle_text = f.read()
+
+          m_name = re.search(r'versionName\s*=.*?"([^"]+)"', gradle_text)
+          m_code = re.search(r'versionCode\s*=.*?(\d+)', gradle_text)
+          base_name = (m_name.group(1) if m_name else "1.1").lstrip("vV")
+          base_code = int(m_code.group(1)) if m_code else 2
+
+          def parse_parts(ver: str):
+            parts = [int(x) for x in re.findall(r"\d+", ver)]
+            return parts if parts else [1, 0]
+
+          highest_tag = ""
+          highest_parts = []
+          try:
+            raw = subprocess.check_output(
+              ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/releases?per_page=20"],
+              text=True,
+              stderr=subprocess.DEVNULL,
+            )
+            releases = json.loads(raw)
+            for rel in releases:
+              if rel.get("draft"):
+                continue
+              tag_name = (rel.get("tag_name") or "").strip()
+              if not tag_name:
+                continue
+              p = parse_parts(tag_name)
+              if p > highest_parts:
+                highest_parts = p
+                highest_tag = tag_name
+          except Exception:
+            pass
+
+          gh_ref = os.environ.get("GITHUB_REF", "")
+          gh_ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+
+          if gh_ref.startswith("refs/tags/"):
+            tag = gh_ref_name
+            version_name = tag.lstrip("vV") or base_name
+          else:
+            next_name = None
+            if highest_parts:
+              bumped = list(highest_parts)
+              if len(bumped) == 1:
+                bumped = [bumped[0], 1]
+              else:
+                bumped[-1] += 1
+              next_name = ".".join(str(x) for x in bumped)
+
+            if next_name and parse_parts(next_name) > parse_parts(base_name):
+              version_name = next_name
+            else:
+              version_name = base_name
+            tag = f"v{version_name}"
+
+          version_code = max(base_code, run_num + 1)
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+            env_file.write(f"RELEASE_VERSION_NAME={version_name}\n")
+            env_file.write(f"RELEASE_VERSION_CODE={version_code}\n")
+            env_file.write(f"RELEASE_TAG={tag}\n")
+
+          print(f"Resolved version: {tag} (versionName={version_name}, versionCode={version_code}, previous={highest_tag or 'none'})")
+          PY
+
       - name: Build APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: gradle :app:assembleDebug -PappVersionName="${{ env.RELEASE_VERSION_NAME }}" -PappVersionCode="${{ env.RELEASE_VERSION_CODE }}" --no-daemon --stacktrace
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          VERSION_CODE=$(grep -m1 'versionCode' app/build.gradle.kts | sed -E 's/.*=[[:space:]]*([0-9]+).*/\1/')
-          if [ -z "$VERSION_NAME" ]; then
-            VERSION_NAME="1.0"
-          fi
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="v${VERSION_NAME}"
-          fi
+          TAG="${RELEASE_TAG}"
           APK_SOURCE="app/build/outputs/apk/debug/app-debug.apk"
           APK_ASSET="VoiceHub-${TAG}.apk"
           if [ ! -f "$APK_SOURCE" ]; then
@@ -96,7 +164,7 @@ jobs:
           fi
           cp "$APK_SOURCE" "$APK_ASSET"
           COMMIT_MSG=$(git log -1 --pretty=%s)
-          NOTES="Voice Hub ${TAG} (build ${VERSION_CODE:-1})"$'\n'"${COMMIT_MSG}"
+          NOTES="Voice Hub ${TAG} (build ${RELEASE_VERSION_CODE:-1})"$'\n'"${COMMIT_MSG}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_ASSET" --clobber
           else
