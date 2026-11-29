@@ -9,7 +9,8 @@ enum class StepType(val apiValue: String, val label: String) {
   IR("ir", "IR"),
   STRIP("strip", "Power Strip"),
   DELAY("delay", "Delay"),
-  RELAY("relay", "Relay");
+  RELAY("relay", "Relay"),
+  CLAP("clap", "Clap");
 
   companion object {
     fun fromApi(value: String): StepType =
@@ -148,6 +149,7 @@ data class RelayStatus(
 data class ClapStatus(
   val on: Int = 0,
   val p: Float = 1500f,
+  val x: Float = 32768f,
   val m2: Int = 1,
   val m3: Int = 2,
   val pk: Float = 0f,

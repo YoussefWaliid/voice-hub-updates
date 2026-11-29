@@ -769,7 +769,7 @@ private fun CommandCardItem(
                 }
                 Surface(shape = RoundedCornerShape(5.dp), color = ext.chip) {
                   Text(
-                    text = stepType.label,
+                    text = if (stepType == StepType.CLAP) s.v63.clapStepTypeLabel else stepType.label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
@@ -908,6 +908,13 @@ private fun formatStepDescription(
       val target = if (idx == 0) s.allOutlets else (outletNames[idx - 1] ?: "${s.outletDefaultPrefix} $idx")
       "$target → $action"
     }
+    StepType.CLAP ->
+      when (step.`val`.trim().lowercase()) {
+        "on" -> s.v63.clapStepOnShort
+        "off" -> s.v63.clapStepOffShort
+        "toggle" -> s.toggleAction
+        else -> step.`val`
+      }
     else -> step.`val`
   }
 }
@@ -1092,7 +1099,7 @@ private fun StepEditorRow(
           modifier = Modifier.weight(1f),
         ) {
           OutlinedTextField(
-            value = stepType.label,
+            value = if (stepType == StepType.CLAP) s.v63.clapStepTypeLabel else stepType.label,
             onValueChange = {},
             readOnly = true,
             label = { Text("${s.stepLabel} ${index + 1}") },
@@ -1108,7 +1115,7 @@ private fun StepEditorRow(
           ) {
             StepType.entries.forEach { t ->
               DropdownMenuItem(
-                text = { Text(t.label) },
+                text = { Text(if (t == StepType.CLAP) s.v63.clapStepTypeLabel else t.label) },
                 onClick = {
                   typeMenuOpen = false
                   val defaultVal =
@@ -1116,6 +1123,7 @@ private fun StepEditorRow(
                       StepType.STRIP -> "1:on"
                       StepType.IR -> irSignals.firstOrNull()?.id?.toString().orEmpty()
                       StepType.DELAY -> "5"
+                      StepType.CLAP -> "on"
                       else -> ""
                     }
                   onUpdate(CommandStep(t.apiValue, defaultVal))
@@ -1258,6 +1266,47 @@ private fun StepEditorRow(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
           )
+        }
+        StepType.CLAP -> {
+          var clapMenuOpen by remember { mutableStateOf(false) }
+          val clapOptions =
+            listOf(
+              "on" to s.v63.clapStepOn,
+              "off" to s.v63.clapStepOff,
+              "toggle" to s.toggleAction,
+            )
+          val currentAction = step.`val`.trim().lowercase().ifEmpty { "on" }
+          ExposedDropdownMenuBox(
+            expanded = clapMenuOpen,
+            onExpandedChange = { clapMenuOpen = it },
+          ) {
+            OutlinedTextField(
+              value = clapOptions.firstOrNull { it.first == currentAction }?.second ?: s.v63.clapStepOn,
+              onValueChange = {},
+              readOnly = true,
+              label = { Text(s.actionLabel) },
+              trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = clapMenuOpen) },
+              modifier =
+                Modifier
+                  .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                  .fillMaxWidth()
+                  .testTag("clap_step_action_dropdown"),
+            )
+            ExposedDropdownMenu(
+              expanded = clapMenuOpen,
+              onDismissRequest = { clapMenuOpen = false },
+            ) {
+              clapOptions.forEach { (k, label) ->
+                DropdownMenuItem(
+                  text = { Text(label) },
+                  onClick = {
+                    clapMenuOpen = false
+                    onUpdate(step.copy(`val` = k))
+                  },
+                )
+              }
+            }
+          }
         }
         else -> {
           val placeholder =

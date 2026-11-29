@@ -79,6 +79,7 @@ interface VoiceHubApiService {
   suspend fun saveClapConfig(
     @Field("on") on: Int,
     @Field("p") minPeak: Int,
+    @Field("x") maxPeak: Int,
     @Field("m2") doubleAction: Int,
     @Field("m3") tripleAction: Int,
   ): Response<ResponseBody>

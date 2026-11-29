@@ -155,7 +155,7 @@ fun MaintenanceScreen(
   onSaveIrPins: (Int, Int) -> Unit,
   // Mic & Clap
   onSaveMicConfig: (Int, Int) -> Unit,
-  onSaveClapConfig: (Boolean, Int, Int, Int) -> Unit,
+  onSaveClapConfig: (Boolean, Int, Int, Int, Int) -> Unit,
   // Backup
   onExportBackup: suspend () -> Result<String>,
   onParseBackup: suspend (String) -> Result<BackupPayload>,
@@ -1062,7 +1062,7 @@ private fun IrSubScreen(
 private fun MicSubScreen(
   uiState: VoiceHubUiState,
   onSaveMicConfig: (Int, Int) -> Unit,
-  onSaveClapConfig: (Boolean, Int, Int, Int) -> Unit,
+  onSaveClapConfig: (Boolean, Int, Int, Int, Int) -> Unit,
 ) {
   val s = LocalAppStrings.current
   val mic = uiState.micStatus
@@ -1073,6 +1073,9 @@ private fun MicSubScreen(
   var clapOn by remember(clap?.on) { mutableStateOf(clap?.isEnabled ?: true) }
   var clapMinPeak by remember(clap?.p) {
     mutableIntStateOf((clap?.p ?: 1500f).roundToInt().coerceIn(200, 20000))
+  }
+  var clapMaxPeak by remember(clap?.x) {
+    mutableIntStateOf((clap?.x ?: 32768f).roundToInt().coerceIn(400, 32768))
   }
   var clapDoubleAction by remember(clap?.m2) { mutableIntStateOf((clap?.m2 ?: 1).coerceIn(0, 2)) }
   var clapTripleAction by remember(clap?.m3) { mutableIntStateOf((clap?.m3 ?: 2).coerceIn(0, 2)) }
@@ -1341,8 +1344,60 @@ private fun MicSubScreen(
           }
         }
 
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(s.v63.clapMaxPeakLabel, style = MaterialTheme.typography.titleSmall)
+            Text(
+              text = "$clapMaxPeak",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+          Text(
+            s.v63.clapMaxPeakHint,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            OutlinedButton(
+              onClick = { clapMaxPeak = (clapMaxPeak - 100).coerceIn(400, 32768) },
+              enabled = !uiState.isRemoteMode && clapMaxPeak > 400,
+              contentPadding = PaddingValues(horizontal = 8.dp),
+              modifier = Modifier.height(48.dp).testTag("clap_max_peak_minus_button"),
+            ) {
+              Icon(Icons.Rounded.Remove, contentDescription = "-100", modifier = Modifier.size(16.dp))
+            }
+            Slider(
+              value = clapMaxPeak.toFloat(),
+              onValueChange = {
+                clapMaxPeak = ((it / 100f).roundToInt() * 100).coerceIn(400, 32768)
+              },
+              valueRange = 400f..32768f,
+              enabled = !uiState.isRemoteMode,
+              modifier = Modifier.weight(1f).testTag("clap_max_peak_slider"),
+            )
+            OutlinedButton(
+              onClick = { clapMaxPeak = (clapMaxPeak + 100).coerceIn(400, 32768) },
+              enabled = !uiState.isRemoteMode && clapMaxPeak < 32768,
+              contentPadding = PaddingValues(horizontal = 8.dp),
+              modifier = Modifier.height(48.dp).testTag("clap_max_peak_plus_button"),
+            ) {
+              Icon(Icons.Rounded.Add, contentDescription = "+100", modifier = Modifier.size(16.dp))
+            }
+          }
+        }
+
         Button(
-          onClick = { onSaveClapConfig(clapOn, clapMinPeak, clapDoubleAction, clapTripleAction) },
+          onClick = { onSaveClapConfig(clapOn, clapMinPeak, clapMaxPeak, clapDoubleAction, clapTripleAction) },
           enabled = !uiState.isRemoteMode,
           shape = RoundedCornerShape(10.dp),
           modifier = Modifier.fillMaxWidth().height(48.dp).testTag("clap_save_button"),
@@ -1357,10 +1412,9 @@ private fun MicSubScreen(
             } else {
               String.format(
                 Locale.US,
-                "%s %d · hf %.2f · %d%s",
+                "%s %d · %d%s",
                 s.v63.clapLastClapPrefix,
                 clap.pk.roundToInt(),
-                clap.hf,
                 clap.at,
                 s.v63.clapSecAgoUnit,
               )

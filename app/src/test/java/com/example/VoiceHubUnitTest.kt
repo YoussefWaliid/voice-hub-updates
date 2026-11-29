@@ -11,6 +11,7 @@ import com.example.data.model.ControlSlot
 import com.example.data.model.ControlSlotResolver
 import com.example.data.model.DeviceInfo
 import com.example.data.model.RelayStatus
+import com.example.data.model.StepType
 import com.example.data.model.VoiceCommand
 import com.example.data.remote.AppUpdateChecker
 import com.example.data.remote.MqttClientManager
@@ -132,7 +133,7 @@ class VoiceHubUnitTest {
               name = "Desk Lamp",
               cat = "Lighting",
               phrases = listOf("turn on desk lamp"),
-              steps = listOf(CommandStep("strip", "2:on")),
+              steps = listOf(CommandStep("strip", "2:on"), CommandStep("clap", "toggle")),
             ),
           ),
         ir = listOf(BackupIrSignal(id = 1, name = "TV Power", khz = 38, rep = 1, pulses = listOf(9000, 4500, 560, 560, 560))),
@@ -152,16 +153,20 @@ class VoiceHubUnitTest {
     assertNotNull(noClap)
     assertTrue(noClap!!.isEnabled)
     assertEquals(1500f, noClap.p, 0.01f)
+    assertEquals(32768f, noClap.x, 0.01f)
     assertEquals(1, noClap.m2)
     assertEquals(2, noClap.m3)
     assertEquals(-1L, noClap.at)
 
-    val withClap = clapAdapter.fromJson("""{"on":0,"p":2200,"m2":2,"m3":0,"pk":3450,"hf":1.24,"at":14}""")
+    val withClap = clapAdapter.fromJson("""{"on":0,"p":2200,"x":18500,"m2":2,"m3":0,"pk":3450,"hf":1.24,"at":14}""")
     assertNotNull(withClap)
     assertFalse(withClap!!.isEnabled)
+    assertEquals(18500f, withClap.x, 0.01f)
     assertEquals(3450f, withClap.pk, 0.01f)
     assertEquals(1.24f, withClap.hf, 0.01f)
     assertEquals(14L, withClap.at)
+
+    assertEquals(StepType.CLAP, StepType.fromApi("clap"))
 
     val relayAdapter = moshi.adapter(RelayStatus::class.java)
     val relays = relayAdapter.fromJson("""{"r1":1,"r2":0}""")

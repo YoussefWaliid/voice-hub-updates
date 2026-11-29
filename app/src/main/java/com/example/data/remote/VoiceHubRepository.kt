@@ -141,12 +141,14 @@ class VoiceHubRepository(
   suspend fun saveClapConfig(
     enabled: Boolean,
     minPeak: Int,
+    maxPeak: Int,
     doubleAction: Int,
     tripleAction: Int,
   ): Result<Unit> = safeCall {
     api.saveClapConfig(
       on = if (enabled) 1 else 0,
       minPeak = minPeak,
+      maxPeak = maxPeak,
       doubleAction = doubleAction,
       tripleAction = tripleAction,
     ).ensureSuccess()

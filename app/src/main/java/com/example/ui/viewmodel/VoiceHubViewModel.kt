@@ -34,6 +34,7 @@ import com.example.data.model.RelayMappingMode
 import com.example.data.model.SaveCommandRequest
 import com.example.data.model.SmartTimerOutletConfig
 import com.example.data.model.StateActionEffect
+import com.example.data.model.StepType
 import com.example.data.model.StripConnectionMode
 import com.example.data.model.StripFeatureConfig
 import com.example.data.model.StripLayoutMode
@@ -1238,15 +1239,13 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
         skipped += "PC"
       }
 
-      val strip = _uiState.value.stripStatus
+      val strip = _uiState.value.activeStripStatus
       val stripOffOk =
         if (strip == null || !strip.on) {
           skipped += "Power Strip (offline)"
           false
         } else {
-          val rStrip =
-            if (state.isRemoteMode) mqtt.publishStrip(0, "off")
-            else repo.setStripOutlet(0, "off")
+          val rStrip = dispatchStripCommand(0, "off")
           if (rStrip.isSuccess) {
             done += "Power Strip"
             delay(350)
@@ -1261,7 +1260,7 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
       turnOffDevice(ControlDeviceKey.RING)
 
       _uiState.update { it.copy(isKillingAll = false) }
-      if (!state.isRemoteMode && stripOffOk) {
+      if (!state.isRemoteMode && !state.isDirectStripMode && stripOffOk) {
         delay(900)
         pollStripOnce()
       }
@@ -1787,23 +1786,31 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
-  fun saveClapConfig(enabled: Boolean, minPeak: Int, doubleAction: Int, tripleAction: Int) {
+  fun saveClapConfig(
+    enabled: Boolean,
+    minPeak: Int,
+    maxPeak: Int,
+    doubleAction: Int,
+    tripleAction: Int,
+  ) {
     val state = _uiState.value
     if (state.isRemoteMode) {
       emitToast(currentStrings().remoteLocalOnlyNotice, error = true)
       return
     }
     val clampedPeak = minPeak.coerceIn(200, 20000)
+    val clampedMaxPeak = maxPeak.coerceIn(400, 32768)
     val m2 = doubleAction.coerceIn(0, 2)
     val m3 = tripleAction.coerceIn(0, 2)
     lastClapToggleMs = System.currentTimeMillis()
     viewModelScope.launch {
-      repo.saveClapConfig(enabled, clampedPeak, m2, m3)
+      repo.saveClapConfig(enabled, clampedPeak, clampedMaxPeak, m2, m3)
         .onSuccess {
           emitToast(currentStrings().v63.clapSavedToast)
           loadClapStatus(force = true)
         }
         .onFailure {
+          lastClapToggleMs = 0L
           emitToast(currentStrings().v63.clapInvalidToast, error = true)
         }
     }
@@ -2015,6 +2022,9 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
       logInferredDeviceStates[dev] = nextOn
       deviceStateSources[dev] = DeviceStateSource.MANUAL
       prefsRepo.setTrackedDeviceState(dev.key, nextOn)
+    }
+    if (!state.isRemoteMode && cmd.steps.any { StepType.fromApi(it.type) == StepType.CLAP }) {
+      loadClapStatus(force = true)
     }
   }
 
