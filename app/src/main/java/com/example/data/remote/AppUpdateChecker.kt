@@ -20,6 +20,16 @@ data class AppUpdateInfo(
   val isUpdateAvailable: Boolean,
 )
 
+@Immutable
+data class UpdateCheckOutcome(
+  val info: AppUpdateInfo,
+  val etag: String = "",
+  val rawJson: String = "",
+  val fromCache: Boolean = false,
+)
+
+class UpdateRateLimitException(message: String) : IOException(message)
+
 class AppUpdateChecker {
 
   private val client: OkHttpClient =
@@ -34,21 +44,57 @@ class AppUpdateChecker {
     currentVersionCode: Int = BuildConfig.VERSION_CODE,
     currentVersionName: String = BuildConfig.VERSION_NAME,
   ): Result<AppUpdateInfo> =
+    checkForUpdateWithCache(
+      rawSourceUrl = rawSourceUrl,
+      currentVersionCode = currentVersionCode,
+      currentVersionName = currentVersionName,
+    ).map { it.info }
+
+  suspend fun checkForUpdateWithCache(
+    rawSourceUrl: String,
+    cachedEtag: String = "",
+    cachedJson: String = "",
+    currentVersionCode: Int = BuildConfig.VERSION_CODE,
+    currentVersionName: String = BuildConfig.VERSION_NAME,
+  ): Result<UpdateCheckOutcome> =
     withContext(Dispatchers.IO) {
       runCatching {
         val endpoint =
           normalizeUpdateEndpoint(rawSourceUrl)
             ?: throw IllegalArgumentException("Invalid update source URL")
 
-        val req =
+        val reqBuilder =
           Request.Builder()
             .url(endpoint)
             .header("Accept", "application/vnd.github+json, application/json")
-            .header("User-Agent", "VoiceHub-Android/${currentVersionName}")
+            .header("User-Agent", "VoiceHub-Android/$currentVersionName")
             .get()
-            .build()
+        if (cachedEtag.isNotBlank() && cachedJson.isNotBlank()) {
+          reqBuilder.header("If-None-Match", cachedEtag)
+        }
 
-        client.newCall(req).execute().use { resp ->
+        client.newCall(reqBuilder.build()).execute().use { resp ->
+          if (resp.code == 304 && cachedJson.isNotBlank()) {
+            val info =
+              parseUpdateResponse(
+                jsonBody = cachedJson,
+                currentVersionCode = currentVersionCode,
+                currentVersionName = currentVersionName,
+              )
+            return@use UpdateCheckOutcome(
+              info = info,
+              etag = resp.header("ETag").orEmpty().ifBlank { cachedEtag },
+              rawJson = cachedJson,
+              fromCache = true,
+            )
+          }
+          if (resp.code == 403 || resp.code == 429) {
+            val remaining = resp.header("X-RateLimit-Remaining")
+            val bodyHint = runCatching { resp.body?.string().orEmpty() }.getOrDefault("")
+            if (resp.code == 429 || remaining == "0" || bodyHint.contains("rate limit", ignoreCase = true)) {
+              throw UpdateRateLimitException("GitHub API rate limit exceeded")
+            }
+          }
           if (!resp.isSuccessful) {
             throw HttpStatusException(resp.code, "HTTP ${resp.code}: ${resp.message}")
           }
@@ -56,10 +102,17 @@ class AppUpdateChecker {
           if (body.isBlank()) {
             throw IOException("Empty update response")
           }
-          parseUpdateResponse(
-            jsonBody = body,
-            currentVersionCode = currentVersionCode,
-            currentVersionName = currentVersionName,
+          val info =
+            parseUpdateResponse(
+              jsonBody = body,
+              currentVersionCode = currentVersionCode,
+              currentVersionName = currentVersionName,
+            )
+          UpdateCheckOutcome(
+            info = info,
+            etag = resp.header("ETag").orEmpty(),
+            rawJson = body,
+            fromCache = false,
           )
         }
       }

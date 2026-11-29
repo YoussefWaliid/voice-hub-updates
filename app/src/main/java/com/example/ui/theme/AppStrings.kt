@@ -289,6 +289,14 @@ data class UpdateStrings(
   val urlSavedToast: String,
   val enterUrlError: String,
   val checkFailedPrefix: String,
+  val whatsNewTitle: String,
+  val downloadingText: String,
+  val downloadCompleteText: String,
+  val openDownloadsBtn: String,
+  val openInBrowserBtn: String,
+  val downloadFailedText: String,
+  val rateLimitError: String,
+  val cachedCheckBadge: String,
 )
 
 val EnglishUpdateStrings =
@@ -313,6 +321,14 @@ val EnglishUpdateStrings =
     urlSavedToast = "Update source saved",
     enterUrlError = "Enter a GitHub repo or update JSON URL first",
     checkFailedPrefix = "Update check failed",
+    whatsNewTitle = "What's New",
+    downloadingText = "Downloading APK...",
+    downloadCompleteText = "APK downloaded to Downloads — tap to install.",
+    openDownloadsBtn = "Open Downloads",
+    openInBrowserBtn = "Browser",
+    downloadFailedText = "Download failed — try opening in browser.",
+    rateLimitError = "GitHub rate limit reached. Try again later or open Releases in browser.",
+    cachedCheckBadge = "Checked recently",
   )
 
 val ArabicUpdateStrings =
@@ -337,6 +353,14 @@ val ArabicUpdateStrings =
     urlSavedToast = "تم حفظ مصدر التحديثات",
     enterUrlError = "اكتب رابط GitHub أو ملف JSON الأول",
     checkFailedPrefix = "فشل فحص التحديثات",
+    whatsNewTitle = "الجديد في الإصدار",
+    downloadingText = "جاري تحميل التحديث...",
+    downloadCompleteText = "تم تحميل الـ APK في التنزيلات — اضغط لفتحه وتثبيته.",
+    openDownloadsBtn = "فتح التنزيلات",
+    openInBrowserBtn = "المتصفح",
+    downloadFailedText = "فشل التحميل — جرّب الفتح في المتصفح.",
+    rateLimitError = "تم تجاوز حد طلبات GitHub المؤقت — جرّب بعد شوية.",
+    cachedCheckBadge = "تم الفحص قريباً",
   )
 
 @Immutable
@@ -381,6 +405,15 @@ data class V63Strings(
   val restoreBackupNoneToast: String,
   val restoreBackupBusyToast: String,
   val restoreBackupFailToast: String,
+  val appBackupTitle: String,
+  val appBackupDesc: String,
+  val exportAppSettingsBtn: String,
+  val importAppSettingsBtn: String,
+  val importAppSettingsTitle: String,
+  val applyAppSettingsBtn: String,
+  val appBackupExportedToast: String,
+  val appBackupImportedToast: String,
+  val appBackupInvalidToast: String,
 )
 
 val EnglishV63Strings =
@@ -425,6 +458,15 @@ val EnglishV63Strings =
     restoreBackupNoneToast = "No auto-backup found on ESP32",
     restoreBackupBusyToast = "Voice assistant is busy — try again in a moment",
     restoreBackupFailToast = "Failed to restore device backup",
+    appBackupTitle = "App Settings & Strip Backup",
+    appBackupDesc = "Export/import all app preferences, MQTT settings, pinned devices, outlet names, rooms, schedules, and strip automations.",
+    exportAppSettingsBtn = "Export Settings",
+    importAppSettingsBtn = "Import Settings",
+    importAppSettingsTitle = "Restore App Settings?",
+    applyAppSettingsBtn = "Restore All",
+    appBackupExportedToast = "App settings backup exported",
+    appBackupImportedToast = "App settings restored successfully",
+    appBackupInvalidToast = "Invalid app settings backup file",
   )
 
 val ArabicV63Strings =
@@ -469,6 +511,15 @@ val ArabicV63Strings =
     restoreBackupNoneToast = "لا توجد نسخة تلقائية محفوظة على الجهاز",
     restoreBackupBusyToast = "المساعد مشغول حالياً — جرّب بعد لحظة",
     restoreBackupFailToast = "فشل استرجاع النسخة التلقائية",
+    appBackupTitle = "نسخة إعدادات التطبيق والمشترك",
+    appBackupDesc = "تصدير واستيراد كل إعدادات التطبيق: سيرفر MQTT، عنوان الـ ESP32، أسماء المخارج، الغرف، الجدولة، والأتمتة في ملف واحد.",
+    exportAppSettingsBtn = "تصدير الإعدادات",
+    importAppSettingsBtn = "استيراد الإعدادات",
+    importAppSettingsTitle = "استعادة إعدادات التطبيق؟",
+    applyAppSettingsBtn = "استعادة الكل",
+    appBackupExportedToast = "تم تصدير إعدادات التطبيق",
+    appBackupImportedToast = "تمت استعادة إعدادات التطبيق بنجاح",
+    appBackupInvalidToast = "ملف إعدادات غير صالح",
   )
 
 @Immutable

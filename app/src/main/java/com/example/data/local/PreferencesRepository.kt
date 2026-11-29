@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AppSettingsBackup
 import com.example.data.model.ConnectionMode
 import com.example.data.model.ControlSlot
 import com.example.data.model.RelayMappingMode
@@ -46,6 +47,9 @@ data class UserPreferences(
   val updateCheckUrl: String = PreferencesRepository.DEFAULT_UPDATE_REPO,
   val autoCheckUpdates: Boolean = true,
   val skippedUpdateVersion: String = "",
+  val lastUpdateCheckMs: Long = 0L,
+  val updateEtag: String = "",
+  val cachedUpdateJson: String = "",
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -73,6 +77,9 @@ class PreferencesRepository(private val context: Context) {
     val UPDATE_CHECK_URL = stringPreferencesKey("update_check_url")
     val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
     val SKIPPED_UPDATE_VERSION = stringPreferencesKey("skipped_update_version")
+    val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+    val UPDATE_ETAG = stringPreferencesKey("update_etag")
+    val CACHED_UPDATE_JSON = stringPreferencesKey("cached_update_json")
   }
 
   val preferencesFlow: Flow<UserPreferences> =
@@ -112,6 +119,9 @@ class PreferencesRepository(private val context: Context) {
         updateCheckUrl = prefs[Keys.UPDATE_CHECK_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_UPDATE_REPO,
         autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
         skippedUpdateVersion = prefs[Keys.SKIPPED_UPDATE_VERSION].orEmpty(),
+        lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
+        updateEtag = prefs[Keys.UPDATE_ETAG].orEmpty(),
+        cachedUpdateJson = prefs[Keys.CACHED_UPDATE_JSON].orEmpty(),
       )
     }
 
@@ -212,9 +222,16 @@ class PreferencesRepository(private val context: Context) {
   }
 
   suspend fun setUpdateCheckConfig(url: String, autoCheck: Boolean) {
+    val cleanUrl = url.trim()
     context.dataStore.edit {
-      it[Keys.UPDATE_CHECK_URL] = url.trim()
+      val prevUrl = it[Keys.UPDATE_CHECK_URL].orEmpty()
+      it[Keys.UPDATE_CHECK_URL] = cleanUrl
       it[Keys.AUTO_CHECK_UPDATES] = autoCheck
+      if (prevUrl != cleanUrl) {
+        it[Keys.LAST_UPDATE_CHECK_MS] = 0L
+        it[Keys.UPDATE_ETAG] = ""
+        it[Keys.CACHED_UPDATE_JSON] = ""
+      }
     }
   }
 
@@ -224,6 +241,73 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setSkippedUpdateVersion(version: String) {
     context.dataStore.edit { it[Keys.SKIPPED_UPDATE_VERSION] = version.trim() }
+  }
+
+  suspend fun setUpdateCheckCache(checkedAtMs: Long, etag: String, rawJson: String) {
+    context.dataStore.edit {
+      it[Keys.LAST_UPDATE_CHECK_MS] = checkedAtMs
+      it[Keys.UPDATE_ETAG] = etag
+      it[Keys.CACHED_UPDATE_JSON] = rawJson
+    }
+  }
+
+  suspend fun importPreferences(backup: AppSettingsBackup) {
+    context.dataStore.edit { prefs ->
+      ConnectionMode.entries.firstOrNull { it.name == backup.connectionMode }?.let {
+        prefs[Keys.CONNECTION_MODE] = it.name
+      }
+      if (backup.espHost.isNotBlank()) {
+        prefs[Keys.ESP_HOST] = normalizeHostInput(backup.espHost)
+      }
+      if (backup.mqttHost.isNotBlank()) {
+        prefs[Keys.MQTT_HOST] = normalizeMqttHost(backup.mqttHost)
+        prefs[Keys.MQTT_PORT] = backup.mqttPort.coerceIn(1, 65535)
+        prefs[Keys.MQTT_USER] = backup.mqttUser.trim()
+        prefs[Keys.MQTT_PASS] = backup.mqttPass
+        prefs[Keys.MQTT_PREFIX] = normalizeMqttPrefix(backup.mqttPrefix)
+      }
+      ThemeMode.entries.firstOrNull { it.name == backup.themeMode }?.let {
+        prefs[Keys.THEME_MODE] = it.name
+      }
+      AppLanguage.entries.firstOrNull { it.name == backup.language }?.let {
+        prefs[Keys.LANGUAGE] = it.name
+      }
+      prefs[Keys.POLL_INTERVAL_MS] = backup.pollIntervalMs.coerceIn(1000L, 10000L)
+      prefs[Keys.HAPTICS_ENABLED] = backup.hapticsEnabled
+      RelayMappingMode.entries.firstOrNull { it.name == backup.relayMappingMode }?.let {
+        prefs[Keys.RELAY_MAPPING_MODE] = it.name
+      }
+      prefs[Keys.OUTLET_NAMES] = JSONObject().apply {
+        backup.outletNames.forEach { (k, v) ->
+          if (k.toIntOrNull() != null && v.isNotBlank()) put(k, v.trim())
+        }
+      }.toString()
+      val validSlots = buildMap {
+        backup.pinnedSlots.forEach { (k, v) ->
+          ControlSlot.fromKey(k)?.let { slot -> put(slot, v) }
+        }
+      }
+      prefs[Keys.PINNED_SLOTS] = serializeSlotMap(validSlots)
+      prefs[Keys.HIDDEN_COMMANDS] = JSONArray().apply {
+        backup.hiddenCommandIds.distinct().forEach { put(it) }
+      }.toString()
+      prefs[Keys.CATEGORY_ORDER] = JSONArray().apply {
+        backup.categoryOrder.forEach { put(it) }
+      }.toString()
+      prefs[Keys.OPEN_CATEGORIES] = JSONArray().apply {
+        backup.openCategories.forEach { put(it) }
+      }.toString()
+      if (backup.updateCheckUrl.isNotBlank()) {
+        val cleanUrl = backup.updateCheckUrl.trim()
+        if (prefs[Keys.UPDATE_CHECK_URL] != cleanUrl) {
+          prefs[Keys.LAST_UPDATE_CHECK_MS] = 0L
+          prefs[Keys.UPDATE_ETAG] = ""
+          prefs[Keys.CACHED_UPDATE_JSON] = ""
+        }
+        prefs[Keys.UPDATE_CHECK_URL] = cleanUrl
+      }
+      prefs[Keys.AUTO_CHECK_UPDATES] = backup.autoCheckUpdates
+    }
   }
 
   suspend fun toggleHiddenCommand(commandId: Int) {

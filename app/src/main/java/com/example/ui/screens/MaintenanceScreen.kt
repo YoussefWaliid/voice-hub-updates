@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ALLOWED_IR_PINS
 import com.example.data.model.BackupPayload
+import com.example.data.model.FullAppBackupPayload
 import com.example.data.model.IrSignal
 import com.example.data.model.LogLevel
 import com.example.ui.theme.AppStrings
@@ -161,6 +162,9 @@ fun MaintenanceScreen(
   onParseBackup: suspend (String) -> Result<BackupPayload>,
   onImportBackup: (BackupPayload, Boolean) -> Unit,
   onRestoreDeviceBackup: () -> Unit,
+  onExportAppBackup: suspend () -> Result<String>,
+  onParseAppBackup: (String) -> Result<FullAppBackupPayload>,
+  onImportAppBackup: (FullAppBackupPayload) -> Unit,
   onShowToast: (String, Boolean) -> Unit,
 ) {
   val s = LocalAppStrings.current
@@ -245,6 +249,9 @@ fun MaintenanceScreen(
             onParseBackup = onParseBackup,
             onImportBackup = onImportBackup,
             onRestoreDeviceBackup = onRestoreDeviceBackup,
+            onExportAppBackup = onExportAppBackup,
+            onParseAppBackup = onParseAppBackup,
+            onImportAppBackup = onImportAppBackup,
             onShowToast = onShowToast,
           )
       }
@@ -1446,6 +1453,9 @@ private fun BackupSubScreen(
   onParseBackup: suspend (String) -> Result<BackupPayload>,
   onImportBackup: (BackupPayload, Boolean) -> Unit,
   onRestoreDeviceBackup: () -> Unit,
+  onExportAppBackup: suspend () -> Result<String>,
+  onParseAppBackup: (String) -> Result<FullAppBackupPayload>,
+  onImportAppBackup: (FullAppBackupPayload) -> Unit,
   onShowToast: (String, Boolean) -> Unit,
 ) {
   val s = LocalAppStrings.current
@@ -1453,6 +1463,8 @@ private fun BackupSubScreen(
   val scope = rememberCoroutineScope()
   var pendingJson by remember { mutableStateOf<String?>(null) }
   var pendingImportPayload by remember { mutableStateOf<BackupPayload?>(null) }
+  var pendingAppJson by remember { mutableStateOf<String?>(null) }
+  var pendingAppImportPayload by remember { mutableStateOf<FullAppBackupPayload?>(null) }
   var showRestoreDeviceConfirm by remember { mutableStateOf(false) }
 
   val exportLauncher =
@@ -1494,6 +1506,45 @@ private fun BackupSubScreen(
               pendingImportPayload = payload
             }
           }
+        }
+      }
+    }
+
+  val exportAppLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+      val json = pendingAppJson
+      pendingAppJson = null
+      if (uri != null && json != null) {
+        scope.launch {
+          runCatching {
+            withContext(Dispatchers.IO) {
+              context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+              }
+            }
+          }.onSuccess { onShowToast(s.v63.appBackupExportedToast, false) }
+            .onFailure { onShowToast("Failed to write settings backup file", true) }
+        }
+      }
+    }
+
+  val importAppLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+      if (uri != null) {
+        scope.launch {
+          val text =
+            runCatching {
+              withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+              }
+            }.getOrNull()
+          if (text.isNullOrBlank()) {
+            onShowToast(s.v63.appBackupInvalidToast, true)
+            return@launch
+          }
+          onParseAppBackup(text)
+            .onSuccess { payload -> pendingAppImportPayload = payload }
+            .onFailure { onShowToast(s.v63.appBackupInvalidToast, true) }
         }
       }
     }
@@ -1583,6 +1634,59 @@ private fun BackupSubScreen(
         }
       }
     }
+
+    // Full App Settings & Power Strip Config Backup Card
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = MaterialTheme.colorScheme.surface,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        modifier = Modifier.padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(s.v63.appBackupTitle, style = MaterialTheme.typography.titleMedium)
+        Text(
+          s.v63.appBackupDesc,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedButton(
+            onClick = {
+              scope.launch {
+                onExportAppBackup().onSuccess { json ->
+                  pendingAppJson = json
+                  val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                  exportAppLauncher.launch("voice-hub-settings-$dateStr.json")
+                }
+              }
+            },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.weight(1f).height(48.dp).testTag("app_backup_export_button"),
+          ) {
+            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(s.v63.exportAppSettingsBtn, style = MaterialTheme.typography.labelMedium)
+          }
+          Button(
+            onClick = { importAppLauncher.launch(arrayOf("application/json", "*/*")) },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.weight(1f).height(48.dp).testTag("app_backup_import_button"),
+          ) {
+            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(s.v63.importAppSettingsBtn, style = MaterialTheme.typography.labelMedium)
+          }
+        }
+      }
+    }
   }
 
   if (showRestoreDeviceConfirm) {
@@ -1636,6 +1740,34 @@ private fun BackupSubScreen(
             Text(s.appendBtn)
           }
         }
+      },
+    )
+  }
+
+  pendingAppImportPayload?.let { payload ->
+    AlertDialog(
+      onDismissRequest = { pendingAppImportPayload = null },
+      title = { Text(s.v63.importAppSettingsTitle) },
+      text = {
+        val cfg = payload.stripConfig
+        val st = payload.settings
+        Text(
+          "${st.outletNames.size} outlets · ${cfg.rooms.size} rooms · ${cfg.schedules.size} schedules · ${cfg.powerAutomations.size} automations",
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            onImportAppBackup(payload)
+            pendingAppImportPayload = null
+          },
+          modifier = Modifier.testTag("confirm_import_app_settings"),
+        ) {
+          Text(s.v63.applyAppSettingsBtn)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingAppImportPayload = null }) { Text(s.cancel) }
       },
     )
   }

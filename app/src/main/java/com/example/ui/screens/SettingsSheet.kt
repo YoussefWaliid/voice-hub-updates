@@ -22,8 +22,10 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.SettingsSuggest
@@ -39,6 +41,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -68,12 +71,15 @@ import com.example.BuildConfig
 import com.example.data.local.UserPreferences
 import com.example.data.model.ConnectionMode
 import com.example.data.model.RelayMappingMode
+import com.example.data.remote.AppUpdateInfo
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalAppStrings
 import com.example.ui.theme.LocalVoiceHubColors
 import com.example.ui.theme.ThemeMode
+import com.example.ui.viewmodel.ApkDownloadState
 import com.example.ui.viewmodel.UpdateCheckStatus
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -96,9 +102,12 @@ fun SettingsBottomSheet(
   onHapticsChange: (Boolean) -> Unit,
   isCheckingUpdate: Boolean,
   updateCheckStatus: UpdateCheckStatus?,
+  apkDownloadState: ApkDownloadState,
   onSaveUpdateConfig: (String, Boolean) -> Unit,
   onAutoCheckUpdatesChange: (Boolean) -> Unit,
   onCheckForUpdates: (String) -> Unit,
+  onDownloadUpdate: (AppUpdateInfo) -> Unit,
+  onOpenDownloads: () -> Unit,
   onOpenUpdateUrl: (String) -> Unit,
   onCopyUpdateUrl: (String) -> Unit,
 ) {
@@ -695,35 +704,149 @@ fun SettingsBottomSheet(
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                   )
                   if (info.releaseNotes.isNotBlank()) {
-                    Text(
-                      text = info.releaseNotes,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                      maxLines = 4,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    Button(
-                      onClick = { onOpenUpdateUrl(info.downloadUrl) },
-                      modifier = Modifier.weight(1f).height(48.dp).testTag("settings_download_update_button"),
+                    Surface(
+                      shape = RoundedCornerShape(8.dp),
+                      color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                      modifier = Modifier.fillMaxWidth(),
                     ) {
-                      Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                      Spacer(Modifier.width(6.dp))
-                      Text(s.update.downloadUpdateBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                      Column(
+                        modifier = Modifier.padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                      ) {
+                        Text(
+                          text = s.update.whatsNewTitle,
+                          style = MaterialTheme.typography.labelSmall,
+                          fontWeight = FontWeight.Bold,
+                          color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                          text = info.releaseNotes,
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurface,
+                          maxLines = 6,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                      }
                     }
-                    OutlinedButton(
-                      onClick = { onCopyUpdateUrl(info.downloadUrl) },
-                      modifier = Modifier.height(48.dp).testTag("settings_copy_update_link_button"),
-                    ) {
-                      Icon(
-                        Icons.Rounded.ContentCopy,
-                        contentDescription = s.update.copyLinkBtn,
-                        modifier = Modifier.size(16.dp),
+                  }
+                  when (apkDownloadState) {
+                    is ApkDownloadState.Downloading -> {
+                      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val sizeText =
+                          if (apkDownloadState.totalBytes > 0L) {
+                            String.format(
+                              Locale.US,
+                              "%d%% · %.1f / %.1f MB",
+                              apkDownloadState.progressPercent,
+                              apkDownloadState.downloadedBytes / 1_048_576f,
+                              apkDownloadState.totalBytes / 1_048_576f,
+                            )
+                          } else {
+                            s.update.downloadingText
+                          }
+                        Text(
+                          text = sizeText,
+                          fontFamily = JetBrainsMonoFontFamily,
+                          style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        if (apkDownloadState.totalBytes > 0L) {
+                          LinearProgressIndicator(
+                            progress = { apkDownloadState.progressPercent / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                          )
+                        } else {
+                          LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                      }
+                    }
+                    is ApkDownloadState.Completed -> {
+                      Text(
+                        text = s.update.downloadCompleteText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ext.ok,
                       )
+                      Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      ) {
+                        Button(
+                          onClick = onOpenDownloads,
+                          modifier = Modifier.weight(1f).height(48.dp).testTag("settings_open_downloads_button"),
+                        ) {
+                          Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                          Spacer(Modifier.width(6.dp))
+                          Text(s.update.openDownloadsBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                          onClick = { onOpenUpdateUrl(info.downloadUrl) },
+                          modifier = Modifier.height(48.dp).testTag("settings_browser_fallback_button"),
+                        ) {
+                          Icon(Icons.Rounded.OpenInBrowser, contentDescription = s.update.openInBrowserBtn, modifier = Modifier.size(16.dp))
+                        }
+                      }
+                    }
+                    is ApkDownloadState.Failed -> {
+                      Text(
+                        text = apkDownloadState.reason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ext.badText,
+                      )
+                      Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      ) {
+                        Button(
+                          onClick = { onDownloadUpdate(info) },
+                          modifier = Modifier.weight(1f).height(48.dp).testTag("settings_download_update_button"),
+                        ) {
+                          Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                          Spacer(Modifier.width(6.dp))
+                          Text(s.update.downloadUpdateBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                          onClick = { onOpenUpdateUrl(info.downloadUrl) },
+                          modifier = Modifier.height(48.dp),
+                        ) {
+                          Icon(Icons.Rounded.OpenInBrowser, contentDescription = s.update.openInBrowserBtn, modifier = Modifier.size(16.dp))
+                        }
+                      }
+                    }
+                    ApkDownloadState.Idle -> {
+                      Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      ) {
+                        Button(
+                          onClick = { onDownloadUpdate(info) },
+                          modifier = Modifier.weight(1f).height(48.dp).testTag("settings_download_update_button"),
+                        ) {
+                          Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                          Spacer(Modifier.width(6.dp))
+                          Text(s.update.downloadUpdateBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                          onClick = { onOpenUpdateUrl(info.downloadUrl) },
+                          modifier = Modifier.height(48.dp).testTag("settings_browser_update_button"),
+                        ) {
+                          Icon(
+                            Icons.Rounded.OpenInBrowser,
+                            contentDescription = s.update.openInBrowserBtn,
+                            modifier = Modifier.size(16.dp),
+                          )
+                        }
+                        OutlinedButton(
+                          onClick = { onCopyUpdateUrl(info.downloadUrl) },
+                          modifier = Modifier.height(48.dp).testTag("settings_copy_update_link_button"),
+                        ) {
+                          Icon(
+                            Icons.Rounded.ContentCopy,
+                            contentDescription = s.update.copyLinkBtn,
+                            modifier = Modifier.size(16.dp),
+                          )
+                        }
+                      }
                     }
                   }
                 }

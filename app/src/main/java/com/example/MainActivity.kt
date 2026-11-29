@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -18,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -33,7 +36,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ElectricalServices
@@ -56,6 +62,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -110,13 +117,16 @@ import com.example.ui.screens.MaintenanceScreen
 import com.example.ui.screens.SettingsBottomSheet
 import com.example.ui.screens.StripScreen
 import com.example.ui.screens.VoiceHubSplashOverlay
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalAppStrings
 import com.example.ui.theme.LocalVoiceHubColors
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.VoiceHubTheme
+import com.example.ui.viewmodel.ApkDownloadState
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.UpdateCheckStatus
 import com.example.ui.viewmodel.VoiceHubViewModel
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -519,6 +529,9 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
                     onParseBackup = viewModel::parseBackup,
                     onImportBackup = viewModel::importBackup,
                     onRestoreDeviceBackup = viewModel::restoreDeviceBackup,
+                    onExportAppBackup = viewModel::exportAppSettingsJson,
+                    onParseAppBackup = viewModel::parseAppSettingsJson,
+                    onImportAppBackup = viewModel::importAppSettings,
                     onShowToast = { msg, err ->
                       scope.launch {
                         lastToastIsError = err
@@ -554,9 +567,16 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
       onHapticsChange = viewModel::setHapticsEnabled,
       isCheckingUpdate = uiState.isCheckingUpdate,
       updateCheckStatus = uiState.updateCheckStatus,
+      apkDownloadState = uiState.apkDownloadState,
       onSaveUpdateConfig = viewModel::saveUpdateConfig,
       onAutoCheckUpdatesChange = viewModel::setAutoCheckUpdates,
       onCheckForUpdates = { url -> viewModel.checkForUpdates(manual = true, overrideUrl = url) },
+      onDownloadUpdate = { info ->
+        viewModel.startUpdateDownload(info) { fallbackUrl ->
+          openExternalUpdateUrl(context, fallbackUrl)
+        }
+      },
+      onOpenDownloads = { openDownloadsScreen(context) },
       onOpenUpdateUrl = { url -> openExternalUpdateUrl(context, url) },
       onCopyUpdateUrl = { url ->
         clipboard.setText(AnnotatedString(url))
@@ -569,6 +589,7 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
   }
 
   uiState.pendingUpdateDialog?.let { info ->
+    val dlState = uiState.apkDownloadState
     AlertDialog(
       onDismissRequest = { viewModel.dismissUpdateDialog(skipThisVersion = false) },
       icon = {
@@ -582,20 +603,111 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
         Text("${s.update.updateAvailableTitle} (v${info.versionName})")
       },
       text = {
-        Text(
-          text = info.releaseNotes.ifBlank { s.update.updateAvailableBanner },
-          style = MaterialTheme.typography.bodyMedium,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          val notesText = info.releaseNotes.ifBlank { s.update.updateAvailableBanner }
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.padding(10.dp).heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Text(
+                text = s.update.whatsNewTitle,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Text(
+                text = notesText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+          when (dlState) {
+            is ApkDownloadState.Downloading -> {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val progressText =
+                  if (dlState.totalBytes > 0L) {
+                    String.format(
+                      Locale.US,
+                      "%d%% · %.1f / %.1f MB",
+                      dlState.progressPercent,
+                      dlState.downloadedBytes / 1_048_576f,
+                      dlState.totalBytes / 1_048_576f,
+                    )
+                  } else {
+                    s.update.downloadingText
+                  }
+                Text(
+                  text = progressText,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                if (dlState.totalBytes > 0L) {
+                  LinearProgressIndicator(
+                    progress = { dlState.progressPercent / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                  )
+                } else {
+                  LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+              }
+            }
+            is ApkDownloadState.Completed -> {
+              Text(
+                text = s.update.downloadCompleteText,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = LocalVoiceHubColors.current.ok,
+              )
+            }
+            is ApkDownloadState.Failed -> {
+              Text(
+                text = dlState.reason,
+                style = MaterialTheme.typography.bodySmall,
+                color = LocalVoiceHubColors.current.badText,
+              )
+            }
+            ApkDownloadState.Idle -> Unit
+          }
+        }
       },
       confirmButton = {
-        Button(
-          onClick = {
-            openExternalUpdateUrl(context, info.downloadUrl)
-            viewModel.dismissUpdateDialog(skipThisVersion = false)
-          },
-          modifier = Modifier.testTag("dialog_download_update_button"),
-        ) {
-          Text(s.update.downloadUpdateBtn)
+        when (dlState) {
+          is ApkDownloadState.Downloading -> {
+            TextButton(onClick = { viewModel.dismissUpdateDialog(skipThisVersion = false) }) {
+              Text(s.update.laterBtn)
+            }
+          }
+          is ApkDownloadState.Completed -> {
+            Button(
+              onClick = {
+                openDownloadsScreen(context)
+                viewModel.dismissUpdateDialog(skipThisVersion = false)
+              },
+              modifier = Modifier.testTag("dialog_open_downloads_button"),
+            ) {
+              Text(s.update.openDownloadsBtn)
+            }
+          }
+          else -> {
+            Button(
+              onClick = {
+                viewModel.startUpdateDownload(info) { fallbackUrl ->
+                  openExternalUpdateUrl(context, fallbackUrl)
+                  viewModel.dismissUpdateDialog(skipThisVersion = false)
+                }
+              },
+              modifier = Modifier.testTag("dialog_download_update_button"),
+            ) {
+              Text(s.update.downloadUpdateBtn)
+            }
+          }
         }
       },
       dismissButton = {
@@ -606,15 +718,27 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
           ) {
             Text(s.update.skipVersionBtn)
           }
-          TextButton(
-            onClick = { viewModel.dismissUpdateDialog(skipThisVersion = false) },
-            modifier = Modifier.testTag("dialog_later_update_button"),
-          ) {
-            Text(s.update.laterBtn)
+          if (dlState !is ApkDownloadState.Downloading) {
+            TextButton(
+              onClick = { viewModel.dismissUpdateDialog(skipThisVersion = false) },
+              modifier = Modifier.testTag("dialog_later_update_button"),
+            ) {
+              Text(s.update.laterBtn)
+            }
           }
         }
       },
     )
+  }
+}
+
+private fun openDownloadsScreen(context: Context) {
+  runCatching {
+    val intent =
+      Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    context.startActivity(intent)
   }
 }
 

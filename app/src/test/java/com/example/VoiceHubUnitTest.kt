@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.UserPreferences
+import com.example.data.model.AppSettingsBackup
 import com.example.data.model.BackupIrSignal
 import com.example.data.model.BackupPayload
 import com.example.data.model.ClapStatus
@@ -10,8 +11,11 @@ import com.example.data.model.ConnectionMode
 import com.example.data.model.ControlSlot
 import com.example.data.model.ControlSlotResolver
 import com.example.data.model.DeviceInfo
+import com.example.data.model.FullAppBackupPayload
 import com.example.data.model.RelayStatus
 import com.example.data.model.StepType
+import com.example.data.model.StripFeatureConfig
+import com.example.data.model.StripRoom
 import com.example.data.model.VoiceCommand
 import com.example.data.remote.AppUpdateChecker
 import com.example.data.remote.MqttClientManager
@@ -137,6 +141,36 @@ class VoiceHubUnitTest {
             ),
           ),
         ir = listOf(BackupIrSignal(id = 1, name = "TV Power", khz = 38, rep = 1, pulses = listOf(9000, 4500, 560, 560, 560))),
+      )
+
+    val json = adapter.toJson(original)
+    val decoded = adapter.fromJson(json)
+    assertEquals(original, decoded)
+  }
+
+  @Test
+  fun fullAppBackupPayload_roundTripsMoshiJson() {
+    val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+    val adapter = moshi.adapter(FullAppBackupPayload::class.java)
+
+    val original =
+      FullAppBackupPayload(
+        app = "voice-hub-app-settings",
+        version = 1,
+        exported = "2026-11-29T12:00:00Z",
+        settings =
+          AppSettingsBackup(
+            espHost = "http://192.168.1.15",
+            mqttHost = "bc11c1a6.ala.eu-central-1.emqxsl.com",
+            mqttPort = 8883,
+            outletNames = mapOf("0" to "PC", "1" to "Monitor"),
+            pinnedSlots = mapOf("ceil" to 3),
+          ),
+        stripConfig =
+          StripFeatureConfig(
+            stripName = "Desk Strip",
+            rooms = listOf(StripRoom(id = "r1", name = "Studio", outletIndices = listOf(0, 1))),
+          ),
       )
 
     val json = adapter.toJson(original)

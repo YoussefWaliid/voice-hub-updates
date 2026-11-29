@@ -1,12 +1,18 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.app.DownloadManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.StripFeatureStore
 import com.example.data.local.UserPreferences
+import com.example.data.model.AppSettingsBackup
 import com.example.data.model.AutoTimerRule
 import com.example.data.model.BackupPayload
 import com.example.data.model.ClapStatus
@@ -22,6 +28,7 @@ import com.example.data.model.DeviceLiveState
 import com.example.data.model.DeviceStateInference
 import com.example.data.model.DeviceStateSource
 import com.example.data.model.DirectStripServerState
+import com.example.data.model.FullAppBackupPayload
 import com.example.data.model.HeardEntry
 import com.example.data.model.IrLearnStatus
 import com.example.data.model.IrPinConfig
@@ -51,6 +58,7 @@ import com.example.data.remote.HttpStatusException
 import com.example.data.remote.MqttClientManager
 import com.example.data.remote.MqttConfig
 import com.example.data.remote.MttlProtocolParser
+import com.example.data.remote.UpdateRateLimitException
 import com.example.data.remote.VoiceHubRepository
 import com.example.service.DirectStripNotifications
 import com.example.service.DirectStripService
@@ -65,6 +73,7 @@ import com.example.widget.WidgetSnapshotStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -119,6 +128,28 @@ sealed class UpdateCheckStatus {
 
   @Immutable
   data class Error(val message: String) : UpdateCheckStatus()
+}
+
+@Immutable
+sealed class ApkDownloadState {
+  data object Idle : ApkDownloadState()
+
+  @Immutable
+  data class Downloading(
+    val downloadId: Long,
+    val progressPercent: Int,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+  ) : ApkDownloadState()
+
+  @Immutable
+  data class Completed(
+    val downloadId: Long,
+    val fileName: String,
+  ) : ApkDownloadState()
+
+  @Immutable
+  data class Failed(val reason: String) : ApkDownloadState()
 }
 
 @Immutable
@@ -180,6 +211,7 @@ data class VoiceHubUiState(
   val isCheckingUpdate: Boolean = false,
   val updateCheckStatus: UpdateCheckStatus? = null,
   val pendingUpdateDialog: AppUpdateInfo? = null,
+  val apkDownloadState: ApkDownloadState = ApkDownloadState.Idle,
 ) {
   val isRemoteMode: Boolean
     get() = prefs.connectionMode == ConnectionMode.REMOTE
@@ -210,6 +242,7 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
   private val automationEngine = StripAutomationEngine()
   private val updateChecker = AppUpdateChecker()
   private var autoUpdateChecked = false
+  private var downloadMonitorJob: Job? = null
 
   private val _uiState = MutableStateFlow(VoiceHubUiState())
   val uiState: StateFlow<VoiceHubUiState> = _uiState.asStateFlow()
@@ -2325,7 +2358,7 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { prefsRepo.setRelayMappingMode(mode) }
   }
 
-  // ---- App Updates ----
+  // ---- App Updates (Smart Caching, Rate-Limit Guard & In-App Download) ----
   fun saveUpdateConfig(url: String, autoCheck: Boolean) {
     viewModelScope.launch {
       prefsRepo.setUpdateCheckConfig(url, autoCheck)
@@ -2338,7 +2371,8 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun checkForUpdates(manual: Boolean = true, overrideUrl: String? = null) {
-    val targetUrl = (overrideUrl ?: _uiState.value.prefs.updateCheckUrl).trim()
+    val prefs = _uiState.value.prefs
+    val targetUrl = (overrideUrl ?: prefs.updateCheckUrl).trim()
     if (targetUrl.isBlank()) {
       if (manual) {
         _uiState.update {
@@ -2349,14 +2383,52 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     }
     if (_uiState.value.isCheckingUpdate) return
 
+    val now = System.currentTimeMillis()
+    val cooldownMs = 6L * 60L * 60L * 1000L
+    if (!manual && prefs.cachedUpdateJson.isNotBlank() && now - prefs.lastUpdateCheckMs < cooldownMs) {
+      val cachedInfo =
+        runCatching {
+          AppUpdateChecker.parseUpdateResponse(
+            jsonBody = prefs.cachedUpdateJson,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            currentVersionName = BuildConfig.VERSION_NAME,
+          )
+        }.getOrNull()
+      if (cachedInfo != null) {
+        val nextStatus =
+          if (cachedInfo.isUpdateAvailable) UpdateCheckStatus.Available(cachedInfo)
+          else UpdateCheckStatus.UpToDate(cachedInfo.versionName)
+        val showLaunchDialog =
+          cachedInfo.isUpdateAvailable && cachedInfo.versionName != prefs.skippedUpdateVersion
+        _uiState.update {
+          it.copy(
+            updateCheckStatus = nextStatus,
+            pendingUpdateDialog = if (showLaunchDialog) cachedInfo else it.pendingUpdateDialog,
+          )
+        }
+        return
+      }
+    }
+
     viewModelScope.launch {
       _uiState.update { it.copy(isCheckingUpdate = true) }
       if (manual && overrideUrl != null && targetUrl != _uiState.value.prefs.updateCheckUrl) {
         prefsRepo.setUpdateCheckConfig(targetUrl, _uiState.value.prefs.autoCheckUpdates)
       }
+      val activePrefs = _uiState.value.prefs
       updateChecker
-        .checkForUpdate(targetUrl)
-        .onSuccess { info ->
+        .checkForUpdateWithCache(
+          rawSourceUrl = targetUrl,
+          cachedEtag = if (targetUrl == activePrefs.updateCheckUrl) activePrefs.updateEtag else "",
+          cachedJson = if (targetUrl == activePrefs.updateCheckUrl) activePrefs.cachedUpdateJson else "",
+        )
+        .onSuccess { outcome ->
+          prefsRepo.setUpdateCheckCache(
+            checkedAtMs = System.currentTimeMillis(),
+            etag = outcome.etag,
+            rawJson = outcome.rawJson,
+          )
+          val info = outcome.info
           val nextStatus =
             if (info.isUpdateAvailable) UpdateCheckStatus.Available(info)
             else UpdateCheckStatus.UpToDate(info.versionName)
@@ -2373,17 +2445,39 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
           }
         }
         .onFailure { err ->
+          if (!manual && activePrefs.cachedUpdateJson.isNotBlank()) {
+            val cachedInfo =
+              runCatching {
+                AppUpdateChecker.parseUpdateResponse(
+                  jsonBody = activePrefs.cachedUpdateJson,
+                  currentVersionCode = BuildConfig.VERSION_CODE,
+                  currentVersionName = BuildConfig.VERSION_NAME,
+                )
+              }.getOrNull()
+            if (cachedInfo != null) {
+              val nextStatus =
+                if (cachedInfo.isUpdateAvailable) UpdateCheckStatus.Available(cachedInfo)
+                else UpdateCheckStatus.UpToDate(cachedInfo.versionName)
+              val showLaunchDialog =
+                cachedInfo.isUpdateAvailable && cachedInfo.versionName != activePrefs.skippedUpdateVersion
+              _uiState.update {
+                it.copy(
+                  isCheckingUpdate = false,
+                  updateCheckStatus = nextStatus,
+                  pendingUpdateDialog = if (showLaunchDialog) cachedInfo else it.pendingUpdateDialog,
+                )
+              }
+              return@onFailure
+            }
+          }
+          val u = currentStrings().update
+          val msg =
+            if (err is UpdateRateLimitException) u.rateLimitError
+            else "${u.checkFailedPrefix}: ${err.localizedMessage ?: "Error"}"
           _uiState.update {
             it.copy(
               isCheckingUpdate = false,
-              updateCheckStatus =
-                if (manual) {
-                  UpdateCheckStatus.Error(
-                    "${currentStrings().update.checkFailedPrefix}: ${err.localizedMessage ?: "Error"}",
-                  )
-                } else {
-                  it.updateCheckStatus
-                },
+              updateCheckStatus = if (manual) UpdateCheckStatus.Error(msg) else it.updateCheckStatus,
             )
           }
         }
@@ -2395,6 +2489,175 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     _uiState.update { it.copy(pendingUpdateDialog = null) }
     if (skipThisVersion && !version.isNullOrBlank()) {
       viewModelScope.launch { prefsRepo.setSkippedUpdateVersion(version) }
+    }
+  }
+
+  fun startUpdateDownload(
+    info: AppUpdateInfo,
+    onFallbackBrowser: (String) -> Unit,
+  ) {
+    val url = info.downloadUrl.trim()
+    if (!AppUpdateChecker.isSafeHttpUrl(url)) return
+    if (!url.contains(".apk", ignoreCase = true)) {
+      onFallbackBrowser(url)
+      return
+    }
+    val dm = getApplication<Application>().getSystemService(DownloadManager::class.java)
+    if (dm == null) {
+      onFallbackBrowser(url)
+      return
+    }
+
+    val fileName = "VoiceHub-v${info.versionName.ifBlank { "latest" }}.apk"
+    val enqueueResult =
+      runCatching {
+        val req =
+          DownloadManager.Request(Uri.parse(url)).apply {
+            setTitle("Voice Hub v${info.versionName}")
+            setDescription(currentStrings().update.downloadingText)
+            setMimeType("application/vnd.android.package-archive")
+            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            setAllowedOverMetered(true)
+            setAllowedOverRoaming(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            }
+          }
+        dm.enqueue(req)
+      }
+
+    val downloadId = enqueueResult.getOrElse {
+      onFallbackBrowser(url)
+      return
+    }
+
+    _uiState.update {
+      it.copy(apkDownloadState = ApkDownloadState.Downloading(downloadId, 0, 0L, 0L))
+    }
+
+    downloadMonitorJob?.cancel()
+    downloadMonitorJob =
+      viewModelScope.launch {
+        val query = DownloadManager.Query().setFilterById(downloadId)
+        while (isActive) {
+          var status = DownloadManager.STATUS_PENDING
+          var downloaded = 0L
+          var total = 0L
+          var found = false
+          runCatching {
+            dm.query(query)?.use { cursor ->
+              if (cursor.moveToFirst()) {
+                found = true
+                val sIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                val dIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                val tIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                if (sIdx >= 0) status = cursor.getInt(sIdx)
+                if (dIdx >= 0) downloaded = cursor.getLong(dIdx).coerceAtLeast(0L)
+                if (tIdx >= 0) total = cursor.getLong(tIdx).coerceAtLeast(0L)
+              }
+            }
+          }
+          if (!found) {
+            _uiState.update {
+              it.copy(apkDownloadState = ApkDownloadState.Failed(currentStrings().update.downloadFailedText))
+            }
+            break
+          }
+          when (status) {
+            DownloadManager.STATUS_SUCCESSFUL -> {
+              _uiState.update {
+                it.copy(apkDownloadState = ApkDownloadState.Completed(downloadId, fileName))
+              }
+              break
+            }
+            DownloadManager.STATUS_FAILED -> {
+              _uiState.update {
+                it.copy(apkDownloadState = ApkDownloadState.Failed(currentStrings().update.downloadFailedText))
+              }
+              break
+            }
+            else -> {
+              val pct =
+                if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                else 0
+              _uiState.update {
+                it.copy(
+                  apkDownloadState = ApkDownloadState.Downloading(downloadId, pct, downloaded, total),
+                )
+              }
+            }
+          }
+          delay(350L)
+        }
+      }
+  }
+
+  fun resetApkDownloadState() {
+    downloadMonitorJob?.cancel()
+    _uiState.update { it.copy(apkDownloadState = ApkDownloadState.Idle) }
+  }
+
+  // ---- Full App Settings & Strip Backup ----
+  suspend fun exportAppSettingsJson(): Result<String> =
+    runCatching {
+      val sNow = _uiState.value
+      val p = sNow.prefs
+      val isoFormatter =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+          timeZone = TimeZone.getTimeZone("UTC")
+        }
+      val payload =
+        FullAppBackupPayload(
+          app = "voice-hub-app-settings",
+          version = 1,
+          exported = isoFormatter.format(Date()),
+          settings =
+            AppSettingsBackup(
+              connectionMode = p.connectionMode.name,
+              espHost = p.espHost,
+              mqttHost = p.mqttHost,
+              mqttPort = p.mqttPort,
+              mqttUser = p.mqttUser,
+              mqttPass = p.mqttPass,
+              mqttPrefix = p.mqttPrefix,
+              themeMode = p.themeMode.name,
+              language = p.language.name,
+              pollIntervalMs = p.pollIntervalMs,
+              hapticsEnabled = p.hapticsEnabled,
+              relayMappingMode = p.relayMappingMode.name,
+              outletNames = p.outletNames.mapKeys { it.key.toString() },
+              pinnedSlots = p.pinnedSlots.mapKeys { it.key.key },
+              hiddenCommandIds = p.hiddenCommandIds.toList().sorted(),
+              categoryOrder = p.categoryOrder,
+              openCategories = p.openCategories.toList(),
+              updateCheckUrl = p.updateCheckUrl,
+              autoCheckUpdates = p.autoCheckUpdates,
+            ),
+          stripConfig = sNow.stripConfig,
+        )
+      repo.moshi.adapter(FullAppBackupPayload::class.java).indent("  ").toJson(payload)
+    }
+
+  fun parseAppSettingsJson(json: String): Result<FullAppBackupPayload> =
+    runCatching {
+      val adapter = repo.moshi.adapter(FullAppBackupPayload::class.java)
+      val payload = adapter.fromJson(json.trim()) ?: throw IllegalArgumentException("Invalid JSON")
+      if (payload.app != "voice-hub-app-settings") {
+        throw IllegalArgumentException("Unrecognized app backup format")
+      }
+      payload
+    }
+
+  fun importAppSettings(payload: FullAppBackupPayload) {
+    viewModelScope.launch {
+      runCatching {
+        prefsRepo.importPreferences(payload.settings)
+        featureStore.replaceConfig(payload.stripConfig)
+      }.onSuccess {
+        emitToast(currentStrings().v63.appBackupImportedToast)
+      }.onFailure {
+        emitToast(currentStrings().v63.appBackupInvalidToast, error = true)
+      }
     }
   }
 

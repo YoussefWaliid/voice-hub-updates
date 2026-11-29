@@ -57,6 +57,12 @@ class StripFeatureStore(private val context: Context) {
     }
   }
 
+  suspend fun replaceConfig(config: StripFeatureConfig) {
+    context.stripFeatureDataStore.edit { prefs ->
+      prefs[Keys.FEATURE_CONFIG_JSON] = adapter.toJson(config.normalized())
+    }
+  }
+
   suspend fun setConnectionMode(mode: StripConnectionMode) =
     updateConfig { it.copy(connectionMode = mode) }
 

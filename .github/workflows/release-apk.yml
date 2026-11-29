@@ -144,6 +144,7 @@ jobs:
             env_file.write(f"RELEASE_VERSION_NAME={version_name}\n")
             env_file.write(f"RELEASE_VERSION_CODE={version_code}\n")
             env_file.write(f"RELEASE_TAG={tag}\n")
+            env_file.write(f"PREVIOUS_TAG={highest_tag}\n")
 
           print(f"Resolved version: {tag} (versionName={version_name}, versionCode={version_code}, previous={highest_tag or 'none'})")
           PY
@@ -163,13 +164,26 @@ jobs:
             exit 1
           fi
           cp "$APK_SOURCE" "$APK_ASSET"
-          COMMIT_MSG=$(git log -1 --pretty=%s)
-          NOTES="Voice Hub ${TAG} (build ${RELEASE_VERSION_CODE:-1})"$'\n'"${COMMIT_MSG}"
+
+          {
+            echo "Voice Hub ${TAG} (build ${RELEASE_VERSION_CODE:-1})"
+            echo ""
+            if [ -n "${PREVIOUS_TAG}" ] && git rev-parse "${PREVIOUS_TAG}" >/dev/null 2>&1; then
+              CHANGES=$(git log "${PREVIOUS_TAG}..HEAD" --no-merges --pretty=format:"• %s" | head -n 12)
+            else
+              CHANGES=$(git log -n 5 --no-merges --pretty=format:"• %s")
+            fi
+            if [ -z "$CHANGES" ]; then
+              CHANGES="• $(git log -1 --pretty=%s)"
+            fi
+            echo "$CHANGES"
+          } > release_notes.txt
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_ASSET" --clobber
           else
             gh release create "$TAG" "$APK_ASSET" \
               --title "Voice Hub $TAG" \
-              --notes "$NOTES" \
+              --notes-file release_notes.txt \
               --latest
           fi
