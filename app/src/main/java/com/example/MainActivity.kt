@@ -111,6 +111,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.ConnectionMode
 import com.example.data.model.StripSubRoute
 import com.example.data.remote.AppUpdateChecker
+import com.example.shortcuts.AppShortcutSyncManager
 import com.example.ui.screens.CommandsScreen
 import com.example.ui.screens.ControlScreen
 import com.example.ui.screens.MaintenanceScreen
@@ -131,10 +132,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
+private data class PendingShortcut(
+  val seq: Int,
+  val action: String,
+  val commandId: Int,
+)
+
 class MainActivity : ComponentActivity() {
+  private var shortcutSeq = 0
+  private var pendingShortcutEvent by mutableStateOf<PendingShortcut?>(null)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    extractShortcutIntent(intent)?.let { pendingShortcutEvent = it }
     setContent {
       val vm: VoiceHubViewModel = viewModel()
       val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -159,6 +170,14 @@ class MainActivity : ComponentActivity() {
         splashMinDelayDone = true
       }
 
+      val currentShortcut = pendingShortcutEvent
+      LaunchedEffect(currentShortcut) {
+        if (currentShortcut != null) {
+          pendingShortcutEvent = null
+          vm.handleShortcutIntent(currentShortcut.action, currentShortcut.commandId)
+        }
+      }
+
       val showSplash = !splashMinDelayDone || !uiState.prefsLoaded
 
       VoiceHubTheme(
@@ -178,6 +197,20 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    extractShortcutIntent(intent)?.let { pendingShortcutEvent = it }
+  }
+
+  private fun extractShortcutIntent(intent: Intent?): PendingShortcut? {
+    val action = intent?.getStringExtra(AppShortcutSyncManager.EXTRA_SHORTCUT_ACTION) ?: return null
+    val cmdId = intent.getIntExtra(AppShortcutSyncManager.EXTRA_SHORTCUT_COMMAND_ID, -1)
+    intent.removeExtra(AppShortcutSyncManager.EXTRA_SHORTCUT_ACTION)
+    intent.removeExtra(AppShortcutSyncManager.EXTRA_SHORTCUT_COMMAND_ID)
+    return PendingShortcut(++shortcutSeq, action, cmdId)
   }
 }
 
@@ -479,7 +512,7 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
                     onSetStripName = viewModel::setStripName,
                     onSetDoubleTapGuard = viewModel::setDoubleTapGuard,
                     onToggleLockedTarget = viewModel::toggleLockedTarget,
-                    onSetEnergyTariff = viewModel::setEnergyTariff,
+                    onSetEnergyTariffAndCurrency = viewModel::setEnergyTariffAndCurrency,
                     onSaveRoom = viewModel::saveStripRoom,
                     onDeleteRoom = viewModel::deleteStripRoom,
                     onSetRoomOutlets = viewModel::setRoomOutletsState,
@@ -565,6 +598,13 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
       onPollIntervalChange = viewModel::setPollInterval,
       onRelayMappingChange = viewModel::setRelayMappingMode,
       onHapticsChange = viewModel::setHapticsEnabled,
+      isScanningLan = uiState.isScanningLan,
+      discoveredDevices = uiState.discoveredDevices,
+      lanScanCompletedEmpty = uiState.lanScanCompletedEmpty,
+      onScanLan = viewModel::scanLanForEsp,
+      onSelectDiscoveredEsp = viewModel::selectDiscoveredEsp,
+      onAutoSwitchModeChange = viewModel::setAutoSwitchMode,
+      onAlertOnHubDisconnectChange = viewModel::setAlertOnHubDisconnect,
       isCheckingUpdate = uiState.isCheckingUpdate,
       updateCheckStatus = uiState.updateCheckStatus,
       apkDownloadState = uiState.apkDownloadState,

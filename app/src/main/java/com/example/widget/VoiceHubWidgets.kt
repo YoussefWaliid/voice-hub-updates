@@ -60,3 +60,47 @@ class VoiceHubStripWidget : GlanceAppWidget() {
 class VoiceHubStripWidgetReceiver : GlanceAppWidgetReceiver() {
   override val glanceAppWidget: GlanceAppWidget = VoiceHubStripWidget()
 }
+
+class VoiceHubControlWidget : GlanceAppWidget() {
+  override val sizeMode: SizeMode = SizeMode.Exact
+
+  override suspend fun provideGlance(context: Context, id: GlanceId) {
+    val appCtx = context.applicationContext
+    val prefsRepo = PreferencesRepository(appCtx)
+    val store = WidgetSnapshotStore(appCtx)
+    val initialPrefs = prefsRepo.preferencesFlow.first()
+    val initialSnap = store.read()
+
+    provideContent {
+      val prefs by prefsRepo.preferencesFlow.collectAsState(initial = initialPrefs)
+      val snapshot by store.snapshotFlow.collectAsState(initial = initialSnap)
+      val palette = WidgetPalette.fromTheme(prefs.themeMode)
+      val s = prefs.widgetStrings()
+      val isCompactHeight = LocalSize.current.height < 165.dp
+
+      GlanceTheme {
+        ControlWidgetCard(
+          prefs = prefs,
+          snapshot = snapshot,
+          palette = palette,
+          s = s,
+          isCompactHeight = isCompactHeight,
+        )
+      }
+    }
+  }
+
+  override fun onCompositionError(
+    context: Context,
+    glanceId: GlanceId,
+    appWidgetId: Int,
+    throwable: Throwable,
+  ) {
+    val fallback = RemoteViews(context.packageName, R.layout.widget_loading)
+    AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
+  }
+}
+
+class VoiceHubControlWidgetReceiver : GlanceAppWidgetReceiver() {
+  override val glanceAppWidget: GlanceAppWidget = VoiceHubControlWidget()
+}

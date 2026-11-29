@@ -7,8 +7,11 @@ import com.example.data.model.StripStatus
 import com.example.data.model.VoiceCommand
 import com.example.ui.theme.ArabicStrings
 import com.example.ui.theme.EnglishStrings
+import com.example.widget.EverythingOffWidgetAction
 import com.example.widget.RefreshWidgetAction
 import com.example.widget.StripAllWidgetAction
+import com.example.widget.ToggleClapWidgetAction
+import com.example.widget.ToggleDeviceWidgetAction
 import com.example.widget.ToggleOutletWidgetAction
 import com.example.widget.WidgetActionService
 import com.example.widget.WidgetDeviceSnapshot
@@ -42,6 +45,7 @@ class WidgetSnapshotTest {
           ),
         relay1On = true,
         relay2On = false,
+        clapOn = true,
         devices =
           listOf(
             WidgetDeviceSnapshot(
@@ -88,6 +92,9 @@ class WidgetSnapshotTest {
         RefreshWidgetAction::class.java,
         ToggleOutletWidgetAction::class.java,
         StripAllWidgetAction::class.java,
+        ToggleDeviceWidgetAction::class.java,
+        ToggleClapWidgetAction::class.java,
+        EverythingOffWidgetAction::class.java,
       )
     callbackClasses.forEach { clazz ->
       val instance = clazz.getDeclaredConstructor().newInstance()
@@ -137,10 +144,14 @@ class WidgetSnapshotTest {
     val actions =
       setOf(
         WidgetActionService.ACTION_REFRESH,
+        WidgetActionService.ACTION_REFRESH_CONTROL,
         WidgetActionService.ACTION_TOGGLE_OUTLET,
         WidgetActionService.ACTION_STRIP_ALL,
+        WidgetActionService.ACTION_TOGGLE_DEVICE,
+        WidgetActionService.ACTION_TOGGLE_CLAP,
+        WidgetActionService.ACTION_EVERYTHING_OFF,
       )
-    assertEquals(3, actions.size)
+    assertEquals(7, actions.size)
     assertFalse(actions.any { it.isBlank() })
   }
 }

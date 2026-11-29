@@ -4,4 +4,8 @@
     <dimen name="widget_strip_min_height">160dp</dimen>
     <dimen name="widget_strip_min_resize_width">220dp</dimen>
     <dimen name="widget_strip_min_resize_height">145dp</dimen>
+    <dimen name="widget_control_min_width">260dp</dimen>
+    <dimen name="widget_control_min_height">145dp</dimen>
+    <dimen name="widget_control_min_resize_width">220dp</dimen>
+    <dimen name="widget_control_min_resize_height">120dp</dimen>
 </resources>

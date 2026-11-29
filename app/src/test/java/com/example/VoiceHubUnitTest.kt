@@ -10,6 +10,7 @@ import com.example.data.model.CommandStep
 import com.example.data.model.ConnectionMode
 import com.example.data.model.ControlSlot
 import com.example.data.model.ControlSlotResolver
+import com.example.data.model.DailyEnergyRecord
 import com.example.data.model.DeviceInfo
 import com.example.data.model.FullAppBackupPayload
 import com.example.data.model.RelayStatus
@@ -18,7 +19,12 @@ import com.example.data.model.StripFeatureConfig
 import com.example.data.model.StripRoom
 import com.example.data.model.VoiceCommand
 import com.example.data.remote.AppUpdateChecker
+import com.example.data.remote.EspDiscoveryManager
 import com.example.data.remote.MqttClientManager
+import com.example.shortcuts.AppShortcutSyncManager
+import com.example.ui.theme.ArabicStrings
+import com.example.ui.theme.EnglishStrings
+import com.example.ui.viewmodel.EnergyCostCalculator
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import org.junit.Assert.assertEquals
@@ -165,6 +171,9 @@ class VoiceHubUnitTest {
             mqttPort = 8883,
             outletNames = mapOf("0" to "PC", "1" to "Monitor"),
             pinnedSlots = mapOf("ceil" to 3),
+            autoSwitchMode = true,
+            alertOnHubDisconnect = false,
+            energyCurrency = "SAR",
           ),
         stripConfig =
           StripFeatureConfig(
@@ -302,5 +311,85 @@ class VoiceHubUnitTest {
     assertEquals("1.0.1", customParsed.versionName)
     assertEquals("http://192.168.1.50:8080/voicehub.apk", customParsed.downloadUrl)
     assertEquals("Bug fixes", customParsed.releaseNotes)
+  }
+
+  @Test
+  fun espDiscoveryManager_extractsHostsPrefixesAndInfoPayloads() {
+    assertEquals("192.168.1.15", EspDiscoveryManager.extractHost("http://192.168.1.15:80/api"))
+    assertEquals("voicehub.local", EspDiscoveryManager.extractHost(" https://voicehub.local "))
+    assertNull(EspDiscoveryManager.extractHost("   "))
+
+    assertEquals("192.168.1", EspDiscoveryManager.extractSubnetPrefix("192.168.1.44"))
+    assertNull(EspDiscoveryManager.extractSubnetPrefix("not.an.ip"))
+    assertNull(EspDiscoveryManager.extractSubnetPrefix("192.168.999.1"))
+
+    val dev =
+      EspDiscoveryManager.parseDiscoveredDevice(
+        ip = "192.168.1.15",
+        body = """{"ip":"192.168.1.15","rssi":-48,"heap":140000,"up":900,"wake":"alexa"}""",
+        viaMdns = true,
+      )
+    assertNotNull(dev)
+    assertEquals("192.168.1.15", dev!!.ip)
+    assertEquals("alexa", dev.wakeWord)
+    assertEquals(-48, dev.rssi)
+    assertTrue(dev.viaMdns)
+
+    assertNull(EspDiscoveryManager.parseDiscoveredDevice("192.168.1.1", "<html>Router</html>", false))
+  }
+
+  @Test
+  fun energyCostCalculator_computesHistoryAndLiveForecasts() {
+    val withHistory =
+      EnergyCostCalculator.computeForecast(
+        liveWatts = 200.0,
+        tariffPerKwh = 2.0,
+        records =
+          listOf(
+            DailyEnergyRecord(dateKey = "2026-11-28", outletKwh = listOf(1.0, 0.5, 0.0, 0.0)),
+            DailyEnergyRecord(dateKey = "2026-11-29", outletKwh = listOf(2.0, 0.5, 0.0, 0.0)),
+            DailyEnergyRecord(dateKey = "2026-11-27", outletKwh = listOf(0.0, 0.0, 0.0, 0.0)),
+          ),
+      )
+    assertTrue(withHistory.basedOnHistory)
+    assertEquals(0.4, withHistory.hourlyCostAtLiveLoad, 0.001)
+    assertEquals(2.0, withHistory.projectedDailyKwh, 0.001)
+    assertEquals(120.0, withHistory.projectedMonthlyCost, 0.01)
+
+    val liveFallback =
+      EnergyCostCalculator.computeForecast(
+        liveWatts = 500.0,
+        tariffPerKwh = 1.5,
+        records = emptyList(),
+      )
+    assertFalse(liveFallback.basedOnHistory)
+    assertEquals(0.75, liveFallback.hourlyCostAtLiveLoad, 0.001)
+    assertEquals(12.0, liveFallback.projectedDailyKwh, 0.001)
+    assertEquals(540.0, liveFallback.projectedMonthlyCost, 0.01)
+
+    assertEquals("12.35 EGP", EnergyCostCalculator.formatMoney(12.346, "EGP"))
+    assertEquals("0.500 USD", EnergyCostCalculator.formatMoney(0.5, "USD", decimals = 3))
+  }
+
+  @Test
+  fun appShortcutSyncManager_buildsLocalizedBoundedShortcuts() {
+    val cmds =
+      listOf(
+        VoiceCommand(id = 7, name = "Turn On My PC"),
+        VoiceCommand(id = 8, name = "Ceiling Light ON"),
+      )
+    val resolved = mapOf(ControlSlot.PC_ON to 7, ControlSlot.CEIL_ON to 8)
+
+    val enSpecs = AppShortcutSyncManager.buildShortcutSpecs(EnglishStrings, cmds, resolved)
+    assertEquals(4, enSpecs.size)
+    assertEquals(AppShortcutSyncManager.ACTION_EVERYTHING_OFF, enSpecs[0].action)
+    assertEquals(AppShortcutSyncManager.ACTION_STRIP_ALL_OFF, enSpecs[1].action)
+    assertEquals(AppShortcutSyncManager.ACTION_OPEN_STRIP, enSpecs[2].action)
+    assertEquals(AppShortcutSyncManager.ACTION_RUN_COMMAND, enSpecs[3].action)
+    assertEquals(7, enSpecs[3].commandId)
+
+    val arSpecs = AppShortcutSyncManager.buildShortcutSpecs(ArabicStrings, emptyList(), emptyMap())
+    assertEquals(3, arSpecs.size)
+    assertEquals("إطفاء الكل", arSpecs[0].shortLabel)
   }
 }

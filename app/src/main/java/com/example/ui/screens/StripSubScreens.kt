@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,6 +61,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -101,6 +104,7 @@ import com.example.data.model.StripSubRoute
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalAppStrings
 import com.example.ui.theme.LocalVoiceHubColors
+import com.example.ui.viewmodel.EnergyCostCalculator
 import com.example.ui.viewmodel.VoiceHubUiState
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -608,11 +612,12 @@ fun SafetyLockSubScreen(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EnergyConsumptionSubScreen(
   uiState: VoiceHubUiState,
   onBack: () -> Unit,
-  onSaveTariff: (Double) -> Unit,
+  onSaveTariffAndCurrency: (Double, String) -> Unit,
 ) {
   val s = LocalAppStrings.current
   val ext = LocalVoiceHubColors.current
@@ -632,10 +637,24 @@ fun EnergyConsumptionSubScreen(
     }
   }
 
+  val currency = uiState.prefs.energyCurrency
   val totalKwh = records.sumOf { it.totalKwh }
   val avgDayKwh = if (records.isNotEmpty()) totalKwh / records.size else 0.0
   val tariff = uiState.stripConfig.tariffEgpPerKwh
   val totalCost = totalKwh * tariff
+  val liveWatts =
+    uiState.activeStripStatus
+      ?.takeIf { it.on }
+      ?.o
+      ?.sumOf { it.w.toDouble() }
+      ?: 0.0
+  val forecast = remember(liveWatts, tariff, records) {
+    EnergyCostCalculator.computeForecast(
+      liveWatts = liveWatts,
+      tariffPerKwh = tariff,
+      records = records,
+    )
+  }
   val perOutletKwh = remember(records) {
     List(4) { idx -> records.sumOf { it.outletKwh.getOrNull(idx) ?: 0.0 } }
   }
@@ -651,9 +670,12 @@ fun EnergyConsumptionSubScreen(
           onClick = { showTariffDialog = true },
           shape = RoundedCornerShape(10.dp),
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-          modifier = Modifier.height(38.dp).testTag("energy_tariff_btn"),
+          modifier = Modifier.height(48.dp).testTag("energy_tariff_btn"),
         ) {
-          Text("${s.strip.energyTariffBtn}: ${String.format(Locale.US, "%.2f", tariff)}", style = MaterialTheme.typography.labelSmall)
+          Text(
+            "${s.strip.energyTariffBtn}: ${EnergyCostCalculator.formatMoney(tariff, currency)}",
+            style = MaterialTheme.typography.labelSmall,
+          )
         }
       },
     )
@@ -737,17 +759,91 @@ fun EnergyConsumptionSubScreen(
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Text(s.strip.energyEstCost, fontFamily = JetBrainsMonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
               Text(
-                text = String.format(Locale.US, "%.2f EGP", totalCost),
+                text = EnergyCostCalculator.formatMoney(totalCost, currency),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp,
                 color = MaterialTheme.colorScheme.primary,
               )
               Text(
-                text = String.format(Locale.US, "%.2f %s", tariff, s.strip.energyTariffUnit),
+                text = "${EnergyCostCalculator.formatMoney(tariff, currency)} / kWh",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
+            }
+          }
+        }
+      }
+
+      item(key = "live_forecast_card") {
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier = Modifier.fillMaxWidth().testTag("energy_forecast_card"),
+        ) {
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = s.smart.energyLiveProjectionTitle,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Text(
+                text = if (forecast.basedOnHistory) s.smart.energyBasedOnHistory else s.smart.energyBasedOnLiveLoad,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                  text = s.smart.energyHourlyRateLabel,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = "${EnergyCostCalculator.formatMoney(forecast.hourlyCostAtLiveLoad, currency, decimals = 3)}${s.smart.energyPerHourSuffix}",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 16.sp,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                  text = "${String.format(Locale.US, "%.0f", liveWatts)} W",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 11.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                  text = s.smart.energyMonthlyForecastLabel,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = "${EnergyCostCalculator.formatMoney(forecast.projectedMonthlyCost, currency)}${s.smart.energyPerMonthSuffix}",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 16.sp,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                  text = "${String.format(Locale.US, "%.2f", forecast.projectedDailyKwh)} kWh/d",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 11.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
             }
           }
         }
@@ -862,7 +958,7 @@ fun EnergyConsumptionSubScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                   Text(name, style = MaterialTheme.typography.bodyMedium)
                   Text(
-                    text = String.format(Locale.US, "%.3f kWh", kwh),
+                    text = "${String.format(Locale.US, "%.3f kWh", kwh)} · ${EnergyCostCalculator.formatMoney(kwh * tariff, currency)}",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -895,22 +991,47 @@ fun EnergyConsumptionSubScreen(
 
   if (showTariffDialog) {
     var draft by remember(tariff) { mutableStateOf(String.format(Locale.US, "%.2f", tariff)) }
+    var draftCurrency by remember(currency) { mutableStateOf(currency) }
     AlertDialog(
       onDismissRequest = { showTariffDialog = false },
       title = { Text(s.strip.energyTariffBtn) },
       text = {
-        OutlinedTextField(
-          value = draft,
-          onValueChange = { draft = it },
-          label = { Text(s.strip.energyTariffUnit) },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            label = { Text("${draftCurrency.trim().ifEmpty { "EGP" }} / kWh") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("energy_tariff_input"),
+          )
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            EnergyCostCalculator.SUPPORTED_CURRENCIES.forEach { code ->
+              FilterChip(
+                selected = draftCurrency.equals(code, ignoreCase = true),
+                onClick = { draftCurrency = code },
+                label = { Text(code, fontFamily = JetBrainsMonoFontFamily) },
+                modifier = Modifier.testTag("energy_currency_chip_$code"),
+              )
+            }
+          }
+          OutlinedTextField(
+            value = draftCurrency,
+            onValueChange = { v -> draftCurrency = v.uppercase(Locale.US).take(6) },
+            label = { Text(s.smart.energyCurrencyLabel) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("energy_currency_input"),
+          )
+        }
       },
       confirmButton = {
         Button(onClick = {
-          draft.toDoubleOrNull()?.let { onSaveTariff(it.coerceAtLeast(0.0)) }
+          val parsed = draft.toDoubleOrNull()?.coerceAtLeast(0.0) ?: tariff
+          onSaveTariffAndCurrency(parsed, draftCurrency.trim().ifEmpty { "EGP" })
           showTariffDialog = false
         }) {
           Text(s.save)

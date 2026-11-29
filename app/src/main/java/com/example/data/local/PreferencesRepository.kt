@@ -50,6 +50,9 @@ data class UserPreferences(
   val lastUpdateCheckMs: Long = 0L,
   val updateEtag: String = "",
   val cachedUpdateJson: String = "",
+  val autoSwitchMode: Boolean = false,
+  val alertOnHubDisconnect: Boolean = true,
+  val energyCurrency: String = "EGP",
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -80,6 +83,9 @@ class PreferencesRepository(private val context: Context) {
     val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
     val UPDATE_ETAG = stringPreferencesKey("update_etag")
     val CACHED_UPDATE_JSON = stringPreferencesKey("cached_update_json")
+    val AUTO_SWITCH_MODE = booleanPreferencesKey("auto_switch_mode")
+    val ALERT_ON_HUB_DISCONNECT = booleanPreferencesKey("alert_on_hub_disconnect")
+    val ENERGY_CURRENCY = stringPreferencesKey("energy_currency")
   }
 
   val preferencesFlow: Flow<UserPreferences> =
@@ -122,6 +128,9 @@ class PreferencesRepository(private val context: Context) {
         lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
         updateEtag = prefs[Keys.UPDATE_ETAG].orEmpty(),
         cachedUpdateJson = prefs[Keys.CACHED_UPDATE_JSON].orEmpty(),
+        autoSwitchMode = prefs[Keys.AUTO_SWITCH_MODE] ?: false,
+        alertOnHubDisconnect = prefs[Keys.ALERT_ON_HUB_DISCONNECT] ?: true,
+        energyCurrency = prefs[Keys.ENERGY_CURRENCY]?.takeIf { it.isNotBlank() } ?: "EGP",
       )
     }
 
@@ -251,6 +260,19 @@ class PreferencesRepository(private val context: Context) {
     }
   }
 
+  suspend fun setAutoSwitchMode(enabled: Boolean) {
+    context.dataStore.edit { it[Keys.AUTO_SWITCH_MODE] = enabled }
+  }
+
+  suspend fun setAlertOnHubDisconnect(enabled: Boolean) {
+    context.dataStore.edit { it[Keys.ALERT_ON_HUB_DISCONNECT] = enabled }
+  }
+
+  suspend fun setEnergyCurrency(currency: String) {
+    val clean = currency.trim().take(8).ifEmpty { "EGP" }
+    context.dataStore.edit { it[Keys.ENERGY_CURRENCY] = clean }
+  }
+
   suspend fun importPreferences(backup: AppSettingsBackup) {
     context.dataStore.edit { prefs ->
       ConnectionMode.entries.firstOrNull { it.name == backup.connectionMode }?.let {
@@ -307,6 +329,11 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.UPDATE_CHECK_URL] = cleanUrl
       }
       prefs[Keys.AUTO_CHECK_UPDATES] = backup.autoCheckUpdates
+      prefs[Keys.AUTO_SWITCH_MODE] = backup.autoSwitchMode
+      prefs[Keys.ALERT_ON_HUB_DISCONNECT] = backup.alertOnHubDisconnect
+      if (backup.energyCurrency.isNotBlank()) {
+        prefs[Keys.ENERGY_CURRENCY] = backup.energyCurrency.trim().take(8)
+      }
     }
   }
 

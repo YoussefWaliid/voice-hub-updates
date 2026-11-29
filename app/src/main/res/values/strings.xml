@@ -20,4 +20,9 @@
     <string name="cd_clap_control">Toggle Clap Control</string>
     <string name="widget_strip_label">Voice Hub · Power Strip</string>
     <string name="widget_strip_desc">Live outlet switches, active bar, and All ON/OFF controls.</string>
+    <string name="widget_control_label">Voice Hub · Room Control</string>
+    <string name="widget_control_desc">Quick room device switches, Clap control toggle, and Everything OFF.</string>
+    <string name="tile_everything_off">Everything Off</string>
+    <string name="tile_clap_control">Clap Control</string>
+    <string name="tile_power_strip">Power Strip</string>
 </resources>

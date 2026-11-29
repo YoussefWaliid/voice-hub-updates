@@ -52,6 +52,7 @@ class WidgetActionService : Service() {
       try {
         when (intent.action) {
           ACTION_REFRESH -> VoiceHubWidgetController.refresh(applicationContext)
+          ACTION_REFRESH_CONTROL -> VoiceHubWidgetController.refreshControl(applicationContext)
           ACTION_TOGGLE_OUTLET -> {
             val idx = intent.getIntExtra(EXTRA_OUTLET_INDEX, -1)
             if (idx in 0..3) {
@@ -62,6 +63,14 @@ class WidgetActionService : Service() {
             val turnOn = intent.getBooleanExtra(EXTRA_TURN_ON, false)
             VoiceHubWidgetController.stripAll(applicationContext, turnOn)
           }
+          ACTION_TOGGLE_DEVICE -> {
+            val key = intent.getStringExtra(EXTRA_DEVICE_KEY).orEmpty()
+            if (key.isNotBlank()) {
+              VoiceHubWidgetController.toggleDevice(applicationContext, key)
+            }
+          }
+          ACTION_TOGGLE_CLAP -> VoiceHubWidgetController.toggleClap(applicationContext)
+          ACTION_EVERYTHING_OFF -> VoiceHubWidgetController.everythingOff(applicationContext)
         }
       } finally {
         finishIfIdle()
@@ -140,16 +149,27 @@ class WidgetActionService : Service() {
     private const val NOTIFICATION_ID = 48271
 
     const val ACTION_REFRESH = "com.example.widget.ACTION_REFRESH"
+    const val ACTION_REFRESH_CONTROL = "com.example.widget.ACTION_REFRESH_CONTROL"
     const val ACTION_TOGGLE_OUTLET = "com.example.widget.ACTION_TOGGLE_OUTLET"
     const val ACTION_STRIP_ALL = "com.example.widget.ACTION_STRIP_ALL"
+    const val ACTION_TOGGLE_DEVICE = "com.example.widget.ACTION_TOGGLE_DEVICE"
+    const val ACTION_TOGGLE_CLAP = "com.example.widget.ACTION_TOGGLE_CLAP"
+    const val ACTION_EVERYTHING_OFF = "com.example.widget.ACTION_EVERYTHING_OFF"
 
     const val EXTRA_OUTLET_INDEX = "outlet_index"
     const val EXTRA_TURN_ON = "turn_on"
+    const val EXTRA_DEVICE_KEY = "device_key"
 
     fun refreshIntent(context: Context): Intent =
       Intent(context, WidgetActionService::class.java).apply {
         action = ACTION_REFRESH
         data = Uri.parse("voicehub://widget/strip/refresh")
+      }
+
+    fun refreshControlIntent(context: Context): Intent =
+      Intent(context, WidgetActionService::class.java).apply {
+        action = ACTION_REFRESH_CONTROL
+        data = Uri.parse("voicehub://widget/control/refresh")
       }
 
     fun toggleOutletIntent(context: Context, outletIndex: Int): Intent =
@@ -164,6 +184,25 @@ class WidgetActionService : Service() {
         action = ACTION_STRIP_ALL
         data = Uri.parse("voicehub://widget/strip/all/${if (turnOn) "on" else "off"}")
         putExtra(EXTRA_TURN_ON, turnOn)
+      }
+
+    fun toggleDeviceIntent(context: Context, deviceKey: String): Intent =
+      Intent(context, WidgetActionService::class.java).apply {
+        action = ACTION_TOGGLE_DEVICE
+        data = Uri.parse("voicehub://widget/control/device/$deviceKey")
+        putExtra(EXTRA_DEVICE_KEY, deviceKey)
+      }
+
+    fun toggleClapIntent(context: Context): Intent =
+      Intent(context, WidgetActionService::class.java).apply {
+        action = ACTION_TOGGLE_CLAP
+        data = Uri.parse("voicehub://widget/control/clap")
+      }
+
+    fun everythingOffIntent(context: Context): Intent =
+      Intent(context, WidgetActionService::class.java).apply {
+        action = ACTION_EVERYTHING_OFF
+        data = Uri.parse("voicehub://widget/control/everything_off")
       }
   }
 }

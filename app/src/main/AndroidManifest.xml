@@ -26,6 +26,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -56,6 +57,51 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_strip_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.VoiceHubControlWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_control_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_control_info" />
+        </receiver>
+
+        <service
+            android:name=".tiles.EverythingOffTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_power_off"
+            android:label="@string/tile_everything_off"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".tiles.ClapControlTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_clap_tile"
+            android:label="@string/tile_clap_control"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".tiles.StripMasterTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_strip"
+            android:label="@string/tile_power_strip"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

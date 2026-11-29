@@ -25,10 +25,13 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SettingsSuggest
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Visibility
@@ -72,6 +75,7 @@ import com.example.data.local.UserPreferences
 import com.example.data.model.ConnectionMode
 import com.example.data.model.RelayMappingMode
 import com.example.data.remote.AppUpdateInfo
+import com.example.data.remote.DiscoveredEspDevice
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalAppStrings
@@ -100,6 +104,13 @@ fun SettingsBottomSheet(
   onPollIntervalChange: (Long) -> Unit,
   onRelayMappingChange: (RelayMappingMode) -> Unit,
   onHapticsChange: (Boolean) -> Unit,
+  isScanningLan: Boolean,
+  discoveredDevices: List<DiscoveredEspDevice>,
+  lanScanCompletedEmpty: Boolean,
+  onScanLan: () -> Unit,
+  onSelectDiscoveredEsp: (String) -> Unit,
+  onAutoSwitchModeChange: (Boolean) -> Unit,
+  onAlertOnHubDisconnectChange: (Boolean) -> Unit,
   isCheckingUpdate: Boolean,
   updateCheckStatus: UpdateCheckStatus?,
   apkDownloadState: ApkDownloadState,
@@ -261,6 +272,69 @@ fun SettingsBottomSheet(
               }
             }
 
+            OutlinedButton(
+              onClick = onScanLan,
+              enabled = !isScanningLan,
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_scan_esp_button"),
+            ) {
+              if (isScanningLan) {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(16.dp),
+                  strokeWidth = 2.dp,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(s.smart.scanningWifiText)
+              } else {
+                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(s.smart.scanWifiBtn)
+              }
+            }
+
+            if (discoveredDevices.isNotEmpty()) {
+              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                  text = s.smart.discoveredDevicesTitle,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                FlowRow(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  discoveredDevices.forEach { dev ->
+                    val label = buildString {
+                      append(dev.ip)
+                      if (dev.wakeWord.isNotBlank()) append(" · ${dev.wakeWord}")
+                      if (dev.rssi != 0) append(" · ${dev.rssi} dBm")
+                    }
+                    FilterChip(
+                      selected = hostInput.trim() == dev.ip,
+                      onClick = {
+                        hostInput = dev.ip
+                        onSelectDiscoveredEsp(dev.ip)
+                      },
+                      label = {
+                        Text(
+                          text = label,
+                          fontFamily = JetBrainsMonoFontFamily,
+                          style = MaterialTheme.typography.labelSmall,
+                        )
+                      },
+                      modifier = Modifier.testTag("settings_discovered_esp_${dev.ip}"),
+                    )
+                  }
+                }
+              }
+            } else if (lanScanCompletedEmpty && !isScanningLan) {
+              Text(
+                text = s.smart.noHubFoundLan,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+
             if (!testResult.isNullOrBlank()) {
               val isSuccess = testResult.startsWith("Connected")
               TestResultBanner(text = testResult, isSuccess = isSuccess, ext = ext)
@@ -415,6 +489,44 @@ fun SettingsBottomSheet(
         remoteCard()
       }
 
+      // Auto Local / Remote Switching (Zero-Permission NetworkCallback + ESP Probe)
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Icon(
+              Icons.Rounded.SwapHoriz,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(s.smart.autoSwitchTitle, style = MaterialTheme.typography.titleSmall)
+              Text(
+                s.smart.autoSwitchDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          Switch(
+            checked = prefs.autoSwitchMode,
+            onCheckedChange = onAutoSwitchModeChange,
+            modifier = Modifier.testTag("settings_auto_switch_mode"),
+          )
+        }
+      }
+
       HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
       // Language Switcher
@@ -555,6 +667,44 @@ fun SettingsBottomSheet(
             checked = prefs.hapticsEnabled,
             onCheckedChange = onHapticsChange,
             modifier = Modifier.testTag("settings_haptics_switch"),
+          )
+        }
+      }
+
+      // Immediate OS Alert on Hub Disconnect
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Icon(
+              Icons.Rounded.Notifications,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(s.smart.disconnectAlertTitle, style = MaterialTheme.typography.titleSmall)
+              Text(
+                s.smart.disconnectAlertDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          Switch(
+            checked = prefs.alertOnHubDisconnect,
+            onCheckedChange = onAlertOnHubDisconnectChange,
+            modifier = Modifier.testTag("settings_disconnect_alert_switch"),
           )
         }
       }

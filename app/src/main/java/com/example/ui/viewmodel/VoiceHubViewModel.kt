@@ -2,6 +2,10 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.app.DownloadManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -54,6 +58,8 @@ import com.example.data.model.VoltageProtectionConfig
 import com.example.data.remote.AppUpdateChecker
 import com.example.data.remote.AppUpdateInfo
 import com.example.data.remote.DirectStripServer
+import com.example.data.remote.DiscoveredEspDevice
+import com.example.data.remote.EspDiscoveryManager
 import com.example.data.remote.HttpStatusException
 import com.example.data.remote.MqttClientManager
 import com.example.data.remote.MqttConfig
@@ -62,6 +68,7 @@ import com.example.data.remote.UpdateRateLimitException
 import com.example.data.remote.VoiceHubRepository
 import com.example.service.DirectStripNotifications
 import com.example.service.DirectStripService
+import com.example.shortcuts.AppShortcutSyncManager
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.ArabicStrings
 import com.example.ui.theme.EnglishStrings
@@ -85,11 +92,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class AppTab(val route: String) {
   CONTROL("control"),
@@ -212,6 +221,10 @@ data class VoiceHubUiState(
   val updateCheckStatus: UpdateCheckStatus? = null,
   val pendingUpdateDialog: AppUpdateInfo? = null,
   val apkDownloadState: ApkDownloadState = ApkDownloadState.Idle,
+  // LAN Auto Discovery
+  val isScanningLan: Boolean = false,
+  val discoveredDevices: List<DiscoveredEspDevice> = emptyList(),
+  val lanScanCompletedEmpty: Boolean = false,
 ) {
   val isRemoteMode: Boolean
     get() = prefs.connectionMode == ConnectionMode.REMOTE
@@ -267,7 +280,22 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
   private var pollJob: Job? = null
   private var tabFetchJob: Job? = null
   private var irLearnPollJob: Job? = null
+  private var autoSwitchJob: Job? = null
+  private var lanScanJob: Job? = null
   private val isAppForeground = MutableStateFlow(true)
+
+  private val connectivityManager =
+    application.applicationContext.getSystemService(ConnectivityManager::class.java)
+  private var networkCallback: ConnectivityManager.NetworkCallback? = null
+  private var manualModeOverrideUntilNetworkChange: ConnectionMode? = null
+  private var lastNetworkKey: String? = null
+
+  private var lastConnectionOnlineSinceMs: Long = 0L
+  private var suppressDisconnectAlertUntilMs: Long = 0L
+  private var lastDisconnectAlertSentMs: Long = 0L
+  private var prevConnStateForAlert: ConnectionState = ConnectionState.UNCONFIGURED
+  private val prevOutletHealthy = BooleanArray(4) { true }
+  private val lastFaultAlertMs = LongArray(4) { 0L }
 
   private val peakOutletWatts = mutableMapOf<Int, Float>()
   private val logInferredDeviceStates = mutableMapOf<ControlDeviceKey, Boolean>()
@@ -277,6 +305,7 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
 
   init {
     DirectStripNotifications.ensureChannels(application.applicationContext)
+    registerNetworkMonitoring()
     viewModelScope.launch {
       featureStore.configFlow.collect { cfg ->
         val prevMode = _uiState.value.stripConfig.connectionMode
@@ -410,6 +439,11 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
           refreshAllInitial()
         }
 
+        if (firstLoad && prefs.autoSwitchMode) {
+          lastNetworkKey = currentNetworkKey()
+          evaluateAutoSwitchMode(force = true)
+        }
+
         if (!autoUpdateChecked && prefs.autoCheckUpdates && prefs.updateCheckUrl.isNotBlank()) {
           autoUpdateChecked = true
           checkForUpdates(manual = false)
@@ -508,6 +542,54 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
           }
         }
     }
+
+    // Immediate OS alert when an active ESP32 Hub drops offline unexpectedly
+    viewModelScope.launch {
+      _uiState
+        .map { it.connectionState }
+        .distinctUntilChanged()
+        .collect { next ->
+          val prev = prevConnStateForAlert
+          prevConnStateForAlert = next
+          val now = System.currentTimeMillis()
+          if (next == ConnectionState.ONLINE) {
+            lastConnectionOnlineSinceMs = now
+          } else if (
+            prev == ConnectionState.ONLINE &&
+            next == ConnectionState.OFFLINE &&
+            _uiState.value.prefs.alertOnHubDisconnect &&
+            now > suppressDisconnectAlertUntilMs &&
+            lastConnectionOnlineSinceMs > 0L &&
+            (now - lastConnectionOnlineSinceMs) >= 12_000L &&
+            (now - lastDisconnectAlertSentMs) >= 300_000L
+          ) {
+            lastDisconnectAlertSentMs = now
+            val sm = currentStrings().smart
+            featureStore.appendAlert(sm.notifHubDisconnectedTitle, sm.notifHubDisconnectedBody, isWarning = true)
+            DirectStripNotifications.postAlert(
+              context = getApplication(),
+              id = 51001,
+              title = sm.notifHubDisconnectedTitle,
+              body = sm.notifHubDisconnectedBody,
+              isUrgent = true,
+            )
+          }
+        }
+    }
+
+    // Keep Android dynamic app shortcuts synced with pinned slots & selected language
+    viewModelScope.launch {
+      @OptIn(FlowPreview::class)
+      _uiState
+        .filter { it.prefsLoaded }
+        .map { Triple(it.commands, it.resolvedSlots, it.prefs.language) }
+        .distinctUntilChanged()
+        .debounce(400L)
+        .collect { (cmds, slots, lang) ->
+          val strings = if (lang == AppLanguage.ARABIC) ArabicStrings else EnglishStrings
+          AppShortcutSyncManager.sync(getApplication(), strings, cmds, slots)
+        }
+    }
   }
 
   fun setAppForeground(foreground: Boolean) {
@@ -518,6 +600,10 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     consecutiveLocalFailures = 0
     val state = _uiState.value
     if (!state.prefsLoaded) return
+
+    if (changed && state.prefs.autoSwitchMode) {
+      evaluateAutoSwitchMode()
+    }
 
     val mqttCfg = state.prefs.toMqttConfig()
     if (mqttCfg.isValid) {
@@ -556,6 +642,7 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
         stripStatus = activeStrip,
         relay1On = state.liveRelayStates[1],
         relay2On = state.liveRelayStates[2],
+        clapOn = state.clapStatus?.isEnabled,
         devices = deviceSnapshots,
         peakOutletWatts = peakOutletWatts.mapKeys { it.key.toString() },
         lastUpdatedMs = 0L,
@@ -563,7 +650,8 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     val prefSignature =
       "${state.prefs.themeMode}|${state.prefs.language}|${state.prefs.connectionMode}|" +
         "${state.stripConfig.connectionMode}|${state.prefs.espHost}|${state.prefs.outletNames}|" +
-        "${state.prefs.pinnedSlots}|${state.prefs.hiddenCommandIds}|${state.prefs.relayMappingMode}"
+        "${state.prefs.pinnedSlots}|${state.prefs.hiddenCommandIds}|${state.prefs.relayMappingMode}|" +
+        "${state.clapStatus?.isEnabled}|${state.prefs.energyCurrency}"
     return snap to prefSignature
   }
 
@@ -754,6 +842,7 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
       emitToast(currentStrings().remoteLocalOnlyNotice, error = true)
       return
     }
+    suppressDisconnectAlertUntilMs = System.currentTimeMillis() + 25_000L
     viewModelScope.launch {
       repo.rebootDevice()
         .onSuccess { emitToast("Rebooting ESP32 hub...") }
@@ -2233,8 +2322,10 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
-  // ---- Settings & Connection Mode ----
+  // ---- Settings, Auto-Switch & LAN Discovery ----
   fun setConnectionMode(mode: ConnectionMode) {
+    manualModeOverrideUntilNetworkChange = mode
+    suppressDisconnectAlertUntilMs = System.currentTimeMillis() + 15_000L
     if (_uiState.value.prefs.connectionMode == mode) return
     viewModelScope.launch {
       prefsRepo.setConnectionMode(mode)
@@ -2243,7 +2334,176 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
+  fun setAutoSwitchMode(enabled: Boolean) {
+    manualModeOverrideUntilNetworkChange = null
+    viewModelScope.launch {
+      prefsRepo.setAutoSwitchMode(enabled)
+      if (enabled) {
+        lastNetworkKey = currentNetworkKey()
+        evaluateAutoSwitchMode(force = true)
+      }
+    }
+  }
+
+  fun setAlertOnHubDisconnect(enabled: Boolean) {
+    viewModelScope.launch { prefsRepo.setAlertOnHubDisconnect(enabled) }
+  }
+
+  fun setEnergyCurrency(currency: String) {
+    viewModelScope.launch { prefsRepo.setEnergyCurrency(currency) }
+  }
+
+  fun setEnergyTariffAndCurrency(tariffPerKwh: Double, currency: String) {
+    viewModelScope.launch {
+      featureStore.setTariff(tariffPerKwh)
+      prefsRepo.setEnergyCurrency(currency)
+      emitToast("Tariff updated")
+    }
+  }
+
+  fun scanLanForEsp() {
+    if (_uiState.value.isScanningLan) return
+    lanScanJob?.cancel()
+    lanScanJob =
+      viewModelScope.launch {
+        _uiState.update {
+          it.copy(
+            isScanningLan = true,
+            discoveredDevices = emptyList(),
+            lanScanCompletedEmpty = false,
+          )
+        }
+        val hits =
+          EspDiscoveryManager.discoverOnLan(
+            context = getApplication(),
+            preferredHost = _uiState.value.prefs.espHost,
+          )
+        _uiState.update {
+          it.copy(
+            isScanningLan = false,
+            discoveredDevices = hits,
+            lanScanCompletedEmpty = hits.isEmpty(),
+          )
+        }
+      }
+  }
+
+  fun selectDiscoveredEsp(ip: String) {
+    suppressDisconnectAlertUntilMs = System.currentTimeMillis() + 15_000L
+    _uiState.update { it.copy(lanScanCompletedEmpty = false) }
+    testConnection(ip)
+  }
+
+  private fun registerNetworkMonitoring() {
+    val cm = connectivityManager ?: return
+    val callback =
+      object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+          onNetworkTopologyChanged()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+          onNetworkTopologyChanged()
+        }
+
+        override fun onLost(network: Network) {
+          onNetworkTopologyChanged()
+        }
+      }
+    networkCallback = callback
+    val request =
+      NetworkRequest.Builder()
+        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        .build()
+    runCatching { cm.registerNetworkCallback(request, callback) }
+  }
+
+  private fun currentNetworkKey(): String {
+    val cm = connectivityManager ?: return "none"
+    val active = cm.activeNetwork ?: return "none"
+    val caps = cm.getNetworkCapabilities(active)
+    val isWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    val isCell = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+    return "${active}_w${isWifi}_c${isCell}"
+  }
+
+  private fun onNetworkTopologyChanged() {
+    val key = currentNetworkKey()
+    if (key != lastNetworkKey) {
+      lastNetworkKey = key
+      manualModeOverrideUntilNetworkChange = null
+      evaluateAutoSwitchMode()
+    }
+  }
+
+  private fun evaluateAutoSwitchMode(force: Boolean = false) {
+    val state = _uiState.value
+    if (!state.prefsLoaded || !state.prefs.autoSwitchMode) return
+    if (!force && manualModeOverrideUntilNetworkChange != null) return
+    val mqttValid = state.prefs.toMqttConfig().isValid
+    val espHost = state.prefs.espHost
+    autoSwitchJob?.cancel()
+    autoSwitchJob =
+      viewModelScope.launch {
+        delay(if (force) 60L else 450L)
+        val appCtx = getApplication<Application>()
+        val onWifi = EspDiscoveryManager.isWifiActive(appCtx)
+        val espReachable =
+          if (onWifi && espHost.isNotBlank()) {
+            EspDiscoveryManager.probeHost(espHost) != null
+          } else {
+            false
+          }
+        val desiredMode =
+          when {
+            espReachable -> ConnectionMode.LOCAL
+            mqttValid -> ConnectionMode.REMOTE
+            else -> ConnectionMode.LOCAL
+          }
+        val currentMode = _uiState.value.prefs.connectionMode
+        if (desiredMode != currentMode) {
+          suppressDisconnectAlertUntilMs = System.currentTimeMillis() + 15_000L
+          prefsRepo.setConnectionMode(desiredMode)
+          val sm = currentStrings().smart
+          emitToast(
+            if (desiredMode == ConnectionMode.LOCAL) sm.autoSwitchedLocalToast
+            else sm.autoSwitchedRemoteToast,
+          )
+        }
+      }
+  }
+
+  fun handleShortcutIntent(action: String?, commandId: Int) {
+    if (action.isNullOrBlank()) return
+    viewModelScope.launch {
+      _uiState.first { it.prefsLoaded }
+      if (action == AppShortcutSyncManager.ACTION_OPEN_STRIP) {
+        selectTab(AppTab.STRIP)
+        return@launch
+      }
+      // Give the hub connection a brief moment on cold launch before dispatching hardware commands
+      withTimeoutOrNull(2_800L) {
+        _uiState.first { it.connectionState != ConnectionState.CONNECTING }
+      }
+      when (action) {
+        AppShortcutSyncManager.ACTION_EVERYTHING_OFF -> executeEverythingOff()
+        AppShortcutSyncManager.ACTION_STRIP_ALL_OFF -> {
+          selectTab(AppTab.STRIP)
+          setStripAll(false)
+        }
+        AppShortcutSyncManager.ACTION_RUN_COMMAND -> {
+          if (commandId > 0) {
+            val cmdName =
+              _uiState.value.commands.firstOrNull { it.id == commandId }?.name ?: "#$commandId"
+            runCommand(commandId, cmdName)
+          }
+        }
+      }
+    }
+  }
+
   fun saveEspHost(hostInput: String) {
+    suppressDisconnectAlertUntilMs = System.currentTimeMillis() + 15_000L
     viewModelScope.launch {
       prefsRepo.setEspHost(hostInput)
       _uiState.update { it.copy(connectionTestResult = null) }
@@ -2632,6 +2892,9 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
               openCategories = p.openCategories.toList(),
               updateCheckUrl = p.updateCheckUrl,
               autoCheckUpdates = p.autoCheckUpdates,
+              autoSwitchMode = p.autoSwitchMode,
+              alertOnHubDisconnect = p.alertOnHubDisconnect,
+              energyCurrency = p.energyCurrency,
             ),
           stripConfig = sNow.stripConfig,
         )
@@ -2669,6 +2932,25 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
     val elapsedSec = if (prevMs > 0L) ((now - prevMs) / 1000.0).coerceIn(0.5, 30.0) else 2.0
 
     val sNow = _uiState.value
+    strip.o.take(4).forEachIndexed { idx, outlet ->
+      val healthyNow = outlet.isHealthy
+      if (prevOutletHealthy[idx] && !healthyNow && (now - lastFaultAlertMs[idx]) >= 120_000L) {
+        lastFaultAlertMs[idx] = now
+        val outletName =
+          sNow.prefs.outletNames[idx] ?: "${currentStrings().outletDefaultPrefix} ${idx + 1}"
+        val sm = currentStrings().smart
+        val body = "$outletName ${sm.notifOutletFaultBody}"
+        featureStore.appendAlert(sm.notifOutletFaultTitle, body, isWarning = true)
+        DirectStripNotifications.postAlert(
+          context = getApplication(),
+          id = 52000 + idx,
+          title = sm.notifOutletFaultTitle,
+          body = body,
+          isUrgent = true,
+        )
+      }
+      prevOutletHealthy[idx] = healthyNow
+    }
     featureStore.recordTelemetryEnergy(strip.o, elapsedSec, now)
     val eval =
       automationEngine.evaluateTelemetry(
@@ -2968,6 +3250,10 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
   }
 
   override fun onCleared() {
+    networkCallback?.let { cb ->
+      runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+    }
+    networkCallback = null
     mqtt.disconnect()
     super.onCleared()
   }

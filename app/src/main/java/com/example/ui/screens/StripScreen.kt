@@ -110,7 +110,7 @@ fun StripScreen(
   onSetStripName: (String) -> Unit,
   onSetDoubleTapGuard: (Boolean) -> Unit,
   onToggleLockedTarget: (Int) -> Unit,
-  onSetEnergyTariff: (Double) -> Unit,
+  onSetEnergyTariffAndCurrency: (Double, String) -> Unit,
   onSaveRoom: (StripRoom) -> Unit,
   onDeleteRoom: (String) -> Unit,
   onSetRoomOutlets: (StripRoom, Boolean) -> Unit,
@@ -194,7 +194,7 @@ fun StripScreen(
       EnergyConsumptionSubScreen(
         uiState = uiState,
         onBack = { onNavigateSubRoute(StripSubRoute.SETTINGS) },
-        onSaveTariff = onSetEnergyTariff,
+        onSaveTariffAndCurrency = onSetEnergyTariffAndCurrency,
       )
     StripSubRoute.ROOMS ->
       RoomsSubScreen(

@@ -47,6 +47,7 @@ data class WidgetSnapshot(
   val relay2On: Boolean? = null,
   val devices: List<WidgetDeviceSnapshot> = emptyList(),
   val peakOutletWatts: Map<String, Float> = emptyMap(),
+  val clapOn: Boolean? = null,
   val lastLogCursor: Long = 0L,
   val isBusy: Boolean = false,
   val lastError: String = "",

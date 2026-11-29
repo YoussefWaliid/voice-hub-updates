@@ -265,6 +265,7 @@ class AppStrings(
   val strip: StripStrings,
   val v63: V63Strings,
   val update: UpdateStrings,
+  val smart: SmartStrings,
 )
 
 @Immutable
@@ -361,6 +362,105 @@ val ArabicUpdateStrings =
     downloadFailedText = "فشل التحميل — جرّب الفتح في المتصفح.",
     rateLimitError = "تم تجاوز حد طلبات GitHub المؤقت — جرّب بعد شوية.",
     cachedCheckBadge = "تم الفحص قريباً",
+  )
+
+@Immutable
+data class SmartStrings(
+  val scanWifiBtn: String,
+  val scanningWifiText: String,
+  val discoveredDevicesTitle: String,
+  val noHubFoundLan: String,
+  val autoSwitchTitle: String,
+  val autoSwitchDesc: String,
+  val autoSwitchedLocalToast: String,
+  val autoSwitchedRemoteToast: String,
+  val disconnectAlertTitle: String,
+  val disconnectAlertDesc: String,
+  val notifHubDisconnectedTitle: String,
+  val notifHubDisconnectedBody: String,
+  val notifOutletFaultTitle: String,
+  val notifOutletFaultBody: String,
+  val controlWidgetTitle: String,
+  val shortcutEverythingOffShort: String,
+  val shortcutEverythingOffLong: String,
+  val shortcutStripOffShort: String,
+  val shortcutStripOffLong: String,
+  val shortcutOpenStripShort: String,
+  val shortcutOpenStripLong: String,
+  val energyLiveProjectionTitle: String,
+  val energyHourlyRateLabel: String,
+  val energyMonthlyForecastLabel: String,
+  val energyCurrencyLabel: String,
+  val energyBasedOnHistory: String,
+  val energyBasedOnLiveLoad: String,
+  val energyPerHourSuffix: String,
+  val energyPerMonthSuffix: String,
+)
+
+val EnglishSmartStrings =
+  SmartStrings(
+    scanWifiBtn = "Scan Wi-Fi",
+    scanningWifiText = "Scanning LAN...",
+    discoveredDevicesTitle = "Found on your Wi-Fi — tap to select:",
+    noHubFoundLan = "No Voice Hub found on this Wi-Fi subnet.",
+    autoSwitchTitle = "Auto Local / Remote",
+    autoSwitchDesc = "Uses Local automatically when your ESP32 is reachable on Wi-Fi, and switches to Remote MQTT outside.",
+    autoSwitchedLocalToast = "Auto-switched to Local (ESP32 found on Wi-Fi)",
+    autoSwitchedRemoteToast = "Auto-switched to Remote MQTT",
+    disconnectAlertTitle = "Connection Drop Alerts",
+    disconnectAlertDesc = "Notify if Voice Hub goes offline unexpectedly while active.",
+    notifHubDisconnectedTitle = "Voice Hub Disconnected",
+    notifHubDisconnectedBody = "Your ESP32 hub stopped responding. Check power or Wi-Fi connection.",
+    notifOutletFaultTitle = "Power Strip Hardware Fault",
+    notifOutletFaultBody = "reported an abnormal fault signal. Inspect connected load.",
+    controlWidgetTitle = "Room Control",
+    shortcutEverythingOffShort = "Everything Off",
+    shortcutEverythingOffLong = "Turn off TV, AC, PC, Strip & Lights",
+    shortcutStripOffShort = "Strip All Off",
+    shortcutStripOffLong = "Switch off all 4 strip outlets",
+    shortcutOpenStripShort = "Power Strip",
+    shortcutOpenStripLong = "Open Power Strip dashboard",
+    energyLiveProjectionTitle = "LIVE RATE & MONTHLY FORECAST",
+    energyHourlyRateLabel = "Current burn rate",
+    energyMonthlyForecastLabel = "Est. 30-day bill",
+    energyCurrencyLabel = "Currency (e.g. EGP, USD, SAR)",
+    energyBasedOnHistory = "Based on daily average",
+    energyBasedOnLiveLoad = "Projected from live load",
+    energyPerHourSuffix = "/hr",
+    energyPerMonthSuffix = "/mo",
+  )
+
+val ArabicSmartStrings =
+  SmartStrings(
+    scanWifiBtn = "بحث في الشبكة",
+    scanningWifiText = "جاري البحث...",
+    discoveredDevicesTitle = "أجهزة Voice Hub على الشبكة — اضغط للاختيار:",
+    noHubFoundLan = "مفيش جهاز Voice Hub متاح على شبكة الواي فاي الحالية.",
+    autoSwitchTitle = "تبديل تلقائي (محلي / خارجي)",
+    autoSwitchDesc = "يحوّل للمحلي تلقائياً لما الـ ESP32 يكون متاح على الواي فاي، وللخارجي MQTT لو برّه البيت.",
+    autoSwitchedLocalToast = "تم التحويل تلقائياً للشبكة المحلية",
+    autoSwitchedRemoteToast = "تم التحويل تلقائياً للتحكم الخارجي (MQTT)",
+    disconnectAlertTitle = "تنبيه انقطاع الاتصال",
+    disconnectAlertDesc = "يبعت إشعار لو الـ ESP32 فصل فجأة عن الشبكة.",
+    notifHubDisconnectedTitle = "انقطع الاتصال بجهاز Voice Hub",
+    notifHubDisconnectedBody = "الـ ESP32 بطل يرد. اتأكد من الكهرباء أو شبكة الواي فاي.",
+    notifOutletFaultTitle = "عطل في مخرج المشترك",
+    notifOutletFaultBody = "بعت إشارة خطأ في الهاردوير. راجع الجهاز المتوصل بيه.",
+    controlWidgetTitle = "تحكم الغرفة",
+    shortcutEverythingOffShort = "إطفاء الكل",
+    shortcutEverythingOffLong = "إطفاء التلفزيون والتكييف والكمبيوتر والمشترك والأنوار",
+    shortcutStripOffShort = "قفل المشترك",
+    shortcutStripOffLong = "إيقاف كل مخارج المشترك الأربعة",
+    shortcutOpenStripShort = "المشترك",
+    shortcutOpenStripLong = "فتح لوحة تحكم المشترك",
+    energyLiveProjectionTitle = "معدل الاستهلاك والتوقع الشهري",
+    energyHourlyRateLabel = "التكلفة بالساعة حالياً",
+    energyMonthlyForecastLabel = "الفاتورة المتوقعة (30 يوم)",
+    energyCurrencyLabel = "العملة (مثلاً EGP أو SAR)",
+    energyBasedOnHistory = "بناءً على متوسط الاستهلاك اليومي",
+    energyBasedOnLiveLoad = "تقدير حسب السحب المباشر الآن",
+    energyPerHourSuffix = "/ساعة",
+    energyPerMonthSuffix = "/شهر",
   )
 
 @Immutable
@@ -1201,6 +1301,7 @@ val EnglishStrings =
     strip = EnglishStripStrings,
     v63 = EnglishV63Strings,
     update = EnglishUpdateStrings,
+    smart = EnglishSmartStrings,
   )
 
 val ArabicStrings =
@@ -1450,6 +1551,7 @@ val ArabicStrings =
     strip = ArabicStripStrings,
     v63 = ArabicV63Strings,
     update = ArabicUpdateStrings,
+    smart = ArabicSmartStrings,
   )
 
 val LocalAppStrings = staticCompositionLocalOf { EnglishStrings }

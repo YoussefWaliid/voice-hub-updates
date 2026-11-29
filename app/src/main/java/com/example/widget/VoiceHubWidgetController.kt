@@ -9,6 +9,11 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.local.StripFeatureStore
 import com.example.data.local.UserPreferences
 import com.example.data.model.ConnectionMode
+import com.example.data.model.ControlDeviceKey
+import com.example.data.model.ControlSlot
+import com.example.data.model.ControlSlotResolver
+import com.example.data.model.DeviceStateInference
+import com.example.data.model.DeviceStateSource
 import com.example.data.model.StripConnectionMode
 import com.example.data.model.StripOutlet
 import com.example.data.model.StripStatus
@@ -29,6 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 object VoiceHubWidgetUpdater {
   suspend fun updateAll(context: Context) {
     runCatching { VoiceHubStripWidget().updateAll(context) }
+    runCatching { VoiceHubControlWidget().updateAll(context) }
   }
 }
 
@@ -36,6 +42,7 @@ object VoiceHubWidgetController {
 
   private val actionMutex = Mutex()
   private val stripSubscribeTopics = listOf("status", "state/strip", "result")
+  private val controlSubscribeTopics = listOf("status", "state/strip", "state/r1", "state/r2", "commands", "result")
 
   private fun UserPreferences.toMqttConfig(): MqttConfig =
     MqttConfig(
@@ -47,30 +54,38 @@ object VoiceHubWidgetController {
     )
 
   suspend fun refresh(context: Context) {
-    runAndSync(context) { prefs, stripCfg, snapshot, repo, mqtt ->
-      if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN) {
-        val st = DirectStripServer.state.value
-        if (!st.isListening) DirectStripServer.start()
-        if (st.isConnected) {
-          DirectStripServer.requestRefreshNow()
-          delay(250L)
+    runAndSync(context) { prefs, stripCfg, snapshot, repo, mqtt, _ ->
+      val updatedStrip =
+        if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN) {
+          val st = DirectStripServer.state.value
+          if (!st.isListening) DirectStripServer.start()
+          if (st.isConnected) {
+            DirectStripServer.requestRefreshNow()
+            delay(250L)
+          }
+          val latest = DirectStripServer.state.value
+          snapshot.copy(
+            hubOnline = latest.isConnected,
+            stripStatus = latest.stripStatus ?: snapshot.stripStatus?.copy(on = false),
+            isBusy = false,
+            lastError = if (latest.isConnected) "" else "Direct Offline",
+          )
+        } else {
+          fetchFullWidgetSnapshot(prefs, snapshot, repo, mqtt)
         }
-        val latest = DirectStripServer.state.value
-        snapshot.copy(
-          hubOnline = latest.isConnected,
-          stripStatus = latest.stripStatus ?: snapshot.stripStatus?.copy(on = false),
-          isBusy = false,
-          lastError = if (latest.isConnected) "" else "Direct Offline",
-        )
-      } else {
-        fetchStripSnapshot(prefs, snapshot, repo, mqtt)
-      }
+      updatedStrip
+    }
+  }
+
+  suspend fun refreshControl(context: Context) {
+    runAndSync(context) { prefs, _, snapshot, repo, mqtt, _ ->
+      fetchFullWidgetSnapshot(prefs, snapshot, repo, mqtt)
     }
   }
 
   suspend fun toggleOutlet(context: Context, outletIndex: Int) {
     if (outletIndex !in 0..3) return
-    runAndSync(context) { prefs, stripCfg, initialSnapshot, repo, mqtt ->
+    runAndSync(context) { prefs, stripCfg, initialSnapshot, repo, mqtt, _ ->
       if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN) {
         val direct = DirectStripServer.state.value
         if (!direct.isConnected) {
@@ -160,8 +175,8 @@ object VoiceHubWidgetController {
     }
   }
 
-  suspend fun stripAll(context: Context, turnOn: Boolean) {
-    runAndSync(context) { prefs, stripCfg, initialSnapshot, repo, mqtt ->
+  suspend fun stripAll(context: Context, turnOn: Boolean): WidgetSnapshot {
+    return runAndSync(context) { prefs, stripCfg, initialSnapshot, repo, mqtt, _ ->
       val nextAction = if (turnOn) "on" else "off"
 
       if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN) {
@@ -225,6 +240,198 @@ object VoiceHubWidgetController {
     }
   }
 
+  suspend fun toggleDevice(context: Context, deviceKey: String): WidgetSnapshot {
+    val dev = ControlDeviceKey.entries.firstOrNull { it.key == deviceKey }
+      ?: return WidgetSnapshotStore(context.applicationContext).read()
+
+    return runAndSync(context) { prefs, _, snapshot, repo, mqtt, prefsRepo ->
+      val cmds =
+        if (snapshot.commands.isNotEmpty() || prefs.connectionMode == ConnectionMode.REMOTE) snapshot.commands
+        else repo.getCommands().getOrNull().orEmpty()
+      val resolved = ControlSlotResolver.resolve(cmds, prefs.pinnedSlots)
+      val relayMap =
+        DeviceStateInference.resolveRelayMapping(
+          mode = prefs.relayMappingMode,
+          commands = cmds,
+          resolvedSlots = resolved,
+          cachedRelays = prefs.detectedDeviceRelays,
+        )
+      val onId = resolved[dev.onSlot]
+      val offId = resolved[dev.offSlot]
+      val relayNum = relayMap[dev]
+      val curOn =
+        snapshot.deviceStateFor(dev)?.isOn
+          ?: (relayNum?.let { if (it == 1) snapshot.relay1On else snapshot.relay2On })
+          ?: (prefs.trackedDeviceStates[dev.key] == true)
+      val nextOn = !curOn
+
+      if (prefs.connectionMode == ConnectionMode.REMOTE) {
+        val mqttCfg = prefs.toMqttConfig()
+        if (!mqttCfg.isValid) {
+          return@runAndSync snapshot.copy(hubOnline = false, lastError = "No MQTT")
+        }
+        val publishPair =
+          when {
+            onId != null -> {
+              val targetId = if (offId != null) (if (nextOn) onId else offId) else onId
+              "cmd/run" to targetId.toString()
+            }
+            relayNum != null -> "cmd/relay" to "$relayNum:${if (nextOn) "on" else "off"}"
+            else -> return@runAndSync snapshot.copy(lastError = "Unbound")
+          }
+        val res =
+          mqtt.executeOneShot(
+            config = mqttCfg,
+            publishSubTopic = publishPair.first,
+            publishPayload = publishPair.second,
+            subscribeSubTopics = controlSubscribeTopics,
+            waitAfterPublishMs = 1_500L,
+          )
+        val snap = res.getOrNull()
+        if (res.isSuccess && snap != null && snap.brokerConnected && snap.lastError == null) {
+          prefsRepo.setTrackedDeviceState(dev.key, nextOn)
+          updateDeviceSnapshot(
+            base = mergeMqttFullSnapshot(snapshot, snap),
+            dev = dev,
+            isOn = nextOn,
+            relayNum = relayNum,
+          ).copy(hubOnline = true, lastError = "")
+        } else {
+          snapshot.copy(hubOnline = false, lastError = "MQTT offline")
+        }
+      } else {
+        if (prefs.espHost.isBlank()) {
+          return@runAndSync snapshot.copy(hubOnline = false, lastError = "No IP")
+        }
+        val success =
+          when {
+            onId != null -> {
+              val targetId = if (offId != null) (if (nextOn) onId else offId) else onId
+              repo.runCommand(targetId).isSuccess
+            }
+            relayNum != null -> repo.setRelay(relayNum, if (nextOn) "on" else "off").isSuccess
+            else -> false
+          }
+        if (success) {
+          prefsRepo.setTrackedDeviceState(dev.key, nextOn)
+          val updatedRelays = repo.getRelayStatus().getOrNull()
+          val updatedBase =
+            snapshot.copy(
+              hubOnline = true,
+              commands = cmds.ifEmpty { snapshot.commands },
+              relay1On = updatedRelays?.let { it.r1 != 0 } ?: snapshot.relay1On,
+              relay2On = updatedRelays?.let { it.r2 != 0 } ?: snapshot.relay2On,
+              lastError = "",
+            )
+          updateDeviceSnapshot(updatedBase, dev, nextOn, relayNum)
+        } else {
+          snapshot.copy(
+            lastError = if (onId == null && relayNum == null) "Unbound" else "Offline",
+            hubOnline = onId == null && relayNum == null && snapshot.hubOnline,
+          )
+        }
+      }
+    }
+  }
+
+  suspend fun toggleClap(context: Context): WidgetSnapshot {
+    return runAndSync(context) { prefs, _, snapshot, repo, _, _ ->
+      if (prefs.connectionMode == ConnectionMode.REMOTE) {
+        return@runAndSync snapshot.copy(lastError = "Local only")
+      }
+      if (prefs.espHost.isBlank()) {
+        return@runAndSync snapshot.copy(hubOnline = false, lastError = "No IP")
+      }
+      val curOn = snapshot.clapOn ?: (repo.getClapStatus().getOrNull()?.isEnabled == true)
+      val nextOn = !curOn
+      val res = repo.setClapEnabled(nextOn)
+      if (res.isSuccess) {
+        snapshot.copy(hubOnline = true, clapOn = nextOn, lastError = "")
+      } else {
+        snapshot.copy(hubOnline = false, lastError = "Offline")
+      }
+    }
+  }
+
+  suspend fun everythingOff(context: Context): WidgetSnapshot {
+    return runAndSync(context) { prefs, stripCfg, snapshot, repo, mqtt, prefsRepo ->
+      val cmds =
+        if (snapshot.commands.isNotEmpty() || prefs.connectionMode == ConnectionMode.REMOTE) snapshot.commands
+        else repo.getCommands().getOrNull().orEmpty()
+      val resolved = ControlSlotResolver.resolve(cmds, prefs.pinnedSlots)
+
+      if (prefs.connectionMode == ConnectionMode.REMOTE) {
+        val mqttCfg = prefs.toMqttConfig()
+        if (!mqttCfg.isValid) {
+          return@runAndSync snapshot.copy(hubOnline = false, lastError = "No MQTT")
+        }
+        val toRunIds = buildList {
+          resolved[ControlSlot.TV_OFF]?.let(::add)
+          resolved[ControlSlot.AC_OFF]?.let(::add)
+          (resolved[ControlSlot.PC_OFF] ?: resolved[ControlSlot.PC_SLEEP])?.let(::add)
+        }
+        var anyOk = false
+        toRunIds.forEach { cmdId ->
+          val r = mqtt.executeOneShot(mqttCfg, "cmd/run", cmdId.toString(), waitAfterPublishMs = 350L)
+          if (r.isSuccess && r.getOrNull()?.brokerConnected == true) anyOk = true
+          delay(120L)
+        }
+        if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN && DirectStripServer.state.value.isConnected) {
+          if (DirectStripServer.sendOnoff(0, "off").isSuccess) anyOk = true
+        } else {
+          if (mqtt.executeOneShot(mqttCfg, "cmd/strip", "0:off", waitAfterPublishMs = 350L).isSuccess) anyOk = true
+        }
+        if (mqtt.executeOneShot(mqttCfg, "cmd/relay", "1:off", waitAfterPublishMs = 300L).isSuccess) anyOk = true
+        delay(80L)
+        if (mqtt.executeOneShot(mqttCfg, "cmd/relay", "2:off", waitAfterPublishMs = 300L).isSuccess) anyOk = true
+
+        ControlDeviceKey.entries.forEach { prefsRepo.setTrackedDeviceState(it.key, false) }
+        val clearedDevices = snapshot.devices.map { it.copy(isOn = false) }
+        snapshot.copy(
+          hubOnline = anyOk || snapshot.hubOnline,
+          stripStatus = ensureAllOutletsState(snapshot.stripStatus, false),
+          relay1On = false,
+          relay2On = false,
+          devices = clearedDevices,
+          lastError = if (anyOk) "" else "MQTT offline",
+        )
+      } else {
+        if (prefs.espHost.isBlank() && stripCfg.connectionMode != StripConnectionMode.DIRECT_LAN) {
+          return@runAndSync snapshot.copy(hubOnline = false, lastError = "No IP")
+        }
+        var anyOk = false
+        if (prefs.espHost.isNotBlank()) {
+          listOfNotNull(
+            resolved[ControlSlot.TV_OFF],
+            resolved[ControlSlot.AC_OFF],
+            resolved[ControlSlot.PC_OFF] ?: resolved[ControlSlot.PC_SLEEP],
+          ).forEach { cmdId ->
+            if (repo.runCommand(cmdId).isSuccess) anyOk = true
+            delay(160L)
+          }
+          if (repo.setRelay(1, "off").isSuccess) anyOk = true
+          delay(80L)
+          if (repo.setRelay(2, "off").isSuccess) anyOk = true
+        }
+        if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN && DirectStripServer.state.value.isConnected) {
+          if (DirectStripServer.sendOnoff(0, "off").isSuccess) anyOk = true
+        } else if (prefs.espHost.isNotBlank()) {
+          if (repo.setStripOutlet(0, "off").isSuccess) anyOk = true
+        }
+        ControlDeviceKey.entries.forEach { prefsRepo.setTrackedDeviceState(it.key, false) }
+        val clearedDevices = snapshot.devices.map { it.copy(isOn = false) }
+        snapshot.copy(
+          hubOnline = anyOk,
+          stripStatus = ensureAllOutletsState(snapshot.stripStatus, false),
+          relay1On = false,
+          relay2On = false,
+          devices = clearedDevices,
+          lastError = if (anyOk) "" else "Offline",
+        )
+      }
+    }
+  }
+
   private suspend fun runAndSync(
     context: Context,
     block: suspend (
@@ -233,8 +440,9 @@ object VoiceHubWidgetController {
       snapshot: WidgetSnapshot,
       repo: VoiceHubRepository,
       mqtt: MqttClientManager,
+      prefsRepo: PreferencesRepository,
     ) -> WidgetSnapshot,
-  ) = withContext(Dispatchers.IO) {
+  ): WidgetSnapshot = withContext(Dispatchers.IO) {
     actionMutex.withLock {
       val appCtx = context.applicationContext
       val prefsRepo = PreferencesRepository(appCtx)
@@ -250,17 +458,18 @@ object VoiceHubWidgetController {
       val mqtt = MqttClientManager()
 
       val result =
-        withTimeoutOrNull(10_500L) {
-          block(prefs, stripCfg, snapshot, repo, mqtt)
+        withTimeoutOrNull(11_000L) {
+          block(prefs, stripCfg, snapshot, repo, mqtt, prefsRepo)
         } ?: snapshot.copy(hubOnline = false, lastError = "Timeout")
 
       val finalized = result.copy(isBusy = false, lastUpdatedMs = System.currentTimeMillis())
       store.save(finalized)
       VoiceHubWidgetUpdater.updateAll(appCtx)
+      finalized
     }
   }
 
-  private suspend fun fetchStripSnapshot(
+  private suspend fun fetchFullWidgetSnapshot(
     prefs: UserPreferences,
     existing: WidgetSnapshot,
     repo: VoiceHubRepository,
@@ -274,10 +483,15 @@ object VoiceHubWidgetController {
       val res =
         mqtt.executeOneShot(
           config = mqttCfg,
-          subscribeSubTopics = stripSubscribeTopics,
-          waitAfterPublishMs = 1_200L,
+          subscribeSubTopics = controlSubscribeTopics,
+          waitAfterPublishMs = 1_300L,
         )
-      return mergeMqttStripSnapshot(existing, res)
+      val snap = res.getOrNull()
+      return if (res.isSuccess && snap != null && snap.brokerConnected) {
+        mergeMqttFullSnapshot(existing, snap)
+      } else {
+        existing.copy(hubOnline = false, isBusy = false, lastError = "MQTT offline")
+      }
     }
 
     if (prefs.espHost.isBlank()) {
@@ -285,17 +499,81 @@ object VoiceHubWidgetController {
     }
 
     val stripRes = repo.getStripStatus()
+    val relayRes = repo.getRelayStatus()
+    val clapRes = repo.getClapStatus()
+    val cmdRes = if (existing.commands.isEmpty()) repo.getCommands() else null
+
     val strip = stripRes.getOrNull()
-    return if (stripRes.isSuccess && strip != null) {
-      existing.copy(
-        hubOnline = true,
-        stripStatus = strip,
-        isBusy = false,
-        lastError = "",
-      )
+    val relays = relayRes.getOrNull()
+    val clap = clapRes.getOrNull()
+    val cmds = cmdRes?.getOrNull() ?: existing.commands
+
+    val anyOk = stripRes.isSuccess || relayRes.isSuccess || clapRes.isSuccess
+    return if (anyOk) {
+      val nextR1 = relays?.let { it.r1 != 0 } ?: existing.relay1On
+      val nextR2 = relays?.let { it.r2 != 0 } ?: existing.relay2On
+      var base =
+        existing.copy(
+          hubOnline = true,
+          commands = cmds,
+          stripStatus = strip ?: existing.stripStatus,
+          relay1On = nextR1,
+          relay2On = nextR2,
+          clapOn = clap?.isEnabled ?: existing.clapOn,
+          isBusy = false,
+          lastError = "",
+        )
+      val resolved = ControlSlotResolver.resolve(cmds, prefs.pinnedSlots)
+      val relayMap =
+        DeviceStateInference.resolveRelayMapping(
+          mode = prefs.relayMappingMode,
+          commands = cmds,
+          resolvedSlots = resolved,
+          cachedRelays = prefs.detectedDeviceRelays,
+        )
+      relayMap.forEach { (dev, rNum) ->
+        val rOn = if (rNum == 1) nextR1 else nextR2
+        if (rOn != null) {
+          base = updateDeviceSnapshot(base, dev, rOn, rNum)
+        }
+      }
+      base
     } else {
-      handleLocalFailure(existing, stripRes.exceptionOrNull())
+      handleLocalFailure(existing, stripRes.exceptionOrNull() ?: relayRes.exceptionOrNull())
     }
+  }
+
+  private fun mergeMqttFullSnapshot(existing: WidgetSnapshot, snap: MqttSnapshot): WidgetSnapshot {
+    val nextR1 = snap.relay1On ?: existing.relay1On
+    val nextR2 = snap.relay2On ?: existing.relay2On
+    val cmds = if (snap.commands.isNotEmpty()) snap.commands else existing.commands
+    return existing.copy(
+      hubOnline = snap.hubOnline,
+      commands = cmds,
+      stripStatus = snap.stripStatus ?: existing.stripStatus,
+      relay1On = nextR1,
+      relay2On = nextR2,
+      isBusy = false,
+      lastError = snap.lastError.orEmpty(),
+    )
+  }
+
+  private fun updateDeviceSnapshot(
+    base: WidgetSnapshot,
+    dev: ControlDeviceKey,
+    isOn: Boolean,
+    relayNum: Int?,
+  ): WidgetSnapshot {
+    val updatedList = base.devices.filterNot { it.key == dev.key } +
+      WidgetDeviceSnapshot(
+        key = dev.key,
+        isOn = isOn,
+        source = if (relayNum != null) DeviceStateSource.RELAY.name else DeviceStateSource.MANUAL.name,
+        relayNumber = relayNum,
+      )
+    val r1 = if (relayNum == 1) isOn else base.relay1On
+    val r2 = if (relayNum == 2) isOn else base.relay2On
+    return base.copy(devices = updatedList, relay1On = r1, relay2On = r2)
   }
 
   private fun handleLocalFailure(existing: WidgetSnapshot, err: Throwable?): WidgetSnapshot {
@@ -396,5 +674,40 @@ class StripAllWidgetAction : ActionCallback {
 
   companion object {
     val KEY_TURN_ON = ActionParameters.Key<Boolean>("turn_on")
+  }
+}
+
+class ToggleDeviceWidgetAction : ActionCallback {
+  override suspend fun onAction(
+    context: Context,
+    glanceId: GlanceId,
+    parameters: ActionParameters,
+  ) {
+    val key = parameters[KEY_DEVICE_KEY] ?: return
+    VoiceHubWidgetController.toggleDevice(context, key)
+  }
+
+  companion object {
+    val KEY_DEVICE_KEY = ActionParameters.Key<String>("device_key")
+  }
+}
+
+class ToggleClapWidgetAction : ActionCallback {
+  override suspend fun onAction(
+    context: Context,
+    glanceId: GlanceId,
+    parameters: ActionParameters,
+  ) {
+    VoiceHubWidgetController.toggleClap(context)
+  }
+}
+
+class EverythingOffWidgetAction : ActionCallback {
+  override suspend fun onAction(
+    context: Context,
+    glanceId: GlanceId,
+    parameters: ActionParameters,
+  ) {
+    VoiceHubWidgetController.everythingOff(context)
   }
 }

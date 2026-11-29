@@ -25,6 +25,9 @@ data class AppSettingsBackup(
   val openCategories: List<String> = emptyList(),
   val updateCheckUrl: String = "",
   val autoCheckUpdates: Boolean = true,
+  val autoSwitchMode: Boolean = false,
+  val alertOnHubDisconnect: Boolean = true,
+  val energyCurrency: String = "EGP",
 )
 
 @Immutable

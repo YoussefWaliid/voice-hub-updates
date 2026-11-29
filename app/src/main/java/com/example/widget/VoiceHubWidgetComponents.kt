@@ -531,3 +531,305 @@ fun PowerStripWidgetCard(
     }
   }
 }
+
+private fun deviceIconRes(key: com.example.data.model.ControlDeviceKey): Int =
+  when (key) {
+    com.example.data.model.ControlDeviceKey.CEIL -> R.drawable.ic_widget_ceil
+    com.example.data.model.ControlDeviceKey.RING -> R.drawable.ic_widget_ring
+    com.example.data.model.ControlDeviceKey.TV -> R.drawable.ic_widget_tv
+    com.example.data.model.ControlDeviceKey.AC -> R.drawable.ic_widget_ac
+  }
+
+private fun com.example.data.model.ControlDeviceKey.widgetTitle(s: AppStrings): String =
+  when (this) {
+    com.example.data.model.ControlDeviceKey.CEIL -> s.ceilingLight
+    com.example.data.model.ControlDeviceKey.RING -> s.ringLight
+    com.example.data.model.ControlDeviceKey.TV -> s.tvName
+    com.example.data.model.ControlDeviceKey.AC -> s.acName
+  }
+
+@Composable
+fun ControlWidgetCard(
+  prefs: UserPreferences,
+  snapshot: WidgetSnapshot,
+  palette: WidgetPalette,
+  s: AppStrings,
+  isCompactHeight: Boolean = false,
+) {
+  val context = LocalContext.current
+  val isRemote = prefs.connectionMode == ConnectionMode.REMOTE
+  val isConfigured = if (isRemote) prefs.mqttHost.isNotBlank() else prefs.espHost.isNotBlank()
+  val isAr = prefs.language == AppLanguage.ARABIC
+  val hubOnline = snapshot.hubOnline
+  val clapOn = snapshot.clapOn == true
+
+  val dotColor =
+    when {
+      !isConfigured -> palette.warn
+      hubOnline -> palette.ok
+      else -> palette.muted
+    }
+
+  val modeTag =
+    when {
+      !isConfigured -> if (isAr) "اضبط IP" else s.setIpBtn
+      hubOnline -> if (isRemote) s.modeRemoteShort else s.modeLocalShort
+      else -> s.connOffline
+    }
+
+  val tileHeight = if (isCompactHeight) 36.dp else 44.dp
+  val btnHeight = if (isCompactHeight) 32.dp else 38.dp
+  val vPad = if (isCompactHeight) 8.dp else 11.dp
+  val hPad = if (isCompactHeight) 11.dp else 13.dp
+
+  Box(
+    modifier =
+      GlanceModifier
+        .fillMaxSize()
+        .cornerRadius(22.dp)
+        .background(palette.outline)
+        .padding(1.dp),
+  ) {
+    Column(
+      modifier =
+        GlanceModifier
+          .fillMaxSize()
+          .cornerRadius(21.dp)
+          .background(palette.bg)
+          .padding(horizontal = hPad, vertical = vPad),
+    ) {
+      // Child 1: Header Row
+      Row(
+        modifier = GlanceModifier.fillMaxWidth().padding(bottom = if (isCompactHeight) 6.dp else 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(
+          modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Box(
+            modifier =
+              GlanceModifier
+                .size(9.dp)
+                .cornerRadius(99.dp)
+                .background(dotColor),
+          ) {}
+          Spacer(GlanceModifier.width(7.dp))
+          Text(
+            text = s.smart.controlWidgetTitle,
+            style =
+              TextStyle(
+                color = palette.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+              ),
+            maxLines = 1,
+          )
+        }
+
+        Row(
+          modifier =
+            GlanceModifier
+              .cornerRadius(99.dp)
+              .padding(horizontal = 6.dp, vertical = 2.dp)
+              .clickable(
+                actionStartService(
+                  intent = WidgetActionService.refreshControlIntent(context),
+                  isForegroundService = true,
+                ),
+              ),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = modeTag,
+            style =
+              TextStyle(
+                color = if (hubOnline) palette.primary else palette.muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+              ),
+            maxLines = 1,
+          )
+          Spacer(GlanceModifier.width(5.dp))
+          Image(
+            provider = ImageProvider(R.drawable.ic_widget_refresh),
+            contentDescription = s.refresh,
+            colorFilter = ColorFilter.tint(if (hubOnline) palette.primary else palette.muted),
+            modifier = GlanceModifier.size(14.dp),
+          )
+        }
+      }
+
+      // Child 2: 4 Room Device Tiles (Ceiling, Ring, TV, AC)
+      Row(
+        modifier =
+          GlanceModifier
+            .fillMaxWidth()
+            .padding(bottom = if (isCompactHeight) 7.dp else 10.dp),
+      ) {
+        com.example.data.model.ControlDeviceKey.entries.forEachIndexed { idx, dev ->
+          if (idx > 0) Spacer(GlanceModifier.width(6.dp))
+          val live = snapshot.deviceStateFor(dev)
+          val isOn =
+            live?.isOn
+              ?: (prefs.trackedDeviceStates[dev.key] == true)
+          val activeGlow = hubOnline && isOn
+          val label = dev.widgetTitle(s)
+
+          Column(
+            modifier =
+              GlanceModifier
+                .defaultWeight()
+                .clickable(
+                  actionStartService(
+                    intent = WidgetActionService.toggleDeviceIntent(context, dev.key),
+                    isForegroundService = true,
+                  ),
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Box(
+              modifier =
+                GlanceModifier
+                  .fillMaxWidth()
+                  .height(tileHeight)
+                  .cornerRadius(if (isCompactHeight) 11.dp else 14.dp)
+                  .background(if (activeGlow) palette.primary else palette.outline)
+                  .padding(1.dp),
+            ) {
+              Box(
+                modifier =
+                  GlanceModifier
+                    .fillMaxSize()
+                    .cornerRadius(if (isCompactHeight) 10.dp else 13.dp)
+                    .background(if (activeGlow) palette.primarySoft else palette.card),
+                contentAlignment = Alignment.Center,
+              ) {
+                Image(
+                  provider = ImageProvider(deviceIconRes(dev)),
+                  contentDescription = label,
+                  colorFilter = ColorFilter.tint(if (activeGlow) palette.primary else palette.muted),
+                  modifier = GlanceModifier.size(if (isCompactHeight) 17.dp else 20.dp),
+                )
+              }
+            }
+            Spacer(GlanceModifier.height(if (isCompactHeight) 3.dp else 4.dp))
+            Text(
+              text = label,
+              style =
+                TextStyle(
+                  color = if (activeGlow) palette.text else palette.muted,
+                  fontSize = 10.sp,
+                  fontWeight = if (activeGlow) FontWeight.Bold else FontWeight.Medium,
+                  textAlign = TextAlign.Center,
+                ),
+              maxLines = 1,
+            )
+          }
+        }
+      }
+
+      // Child 3: Bottom Row (Clap Toggle | Everything OFF)
+      Row(
+        modifier = GlanceModifier.fillMaxWidth().height(btnHeight),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        val clapBorder = if (clapOn && !isRemote) palette.primary else palette.outline
+        val clapBg = if (clapOn && !isRemote) palette.primarySoft else palette.card
+        val clapFg = if (clapOn && !isRemote) palette.primary else palette.text
+
+        Box(
+          modifier =
+            GlanceModifier
+              .defaultWeight()
+              .height(btnHeight)
+              .cornerRadius(12.dp)
+              .background(clapBorder)
+              .padding(1.dp)
+              .clickable(
+                actionStartService(
+                  intent = WidgetActionService.toggleClapIntent(context),
+                  isForegroundService = true,
+                ),
+              ),
+        ) {
+          Row(
+            modifier =
+              GlanceModifier
+                .fillMaxSize()
+                .cornerRadius(11.dp)
+                .background(clapBg)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Image(
+              provider = ImageProvider(R.drawable.ic_clap_tile),
+              contentDescription = s.v63.clapControlTitle,
+              colorFilter = ColorFilter.tint(clapFg),
+              modifier = GlanceModifier.size(14.dp),
+            )
+            Spacer(GlanceModifier.width(6.dp))
+            Text(
+              text = s.v63.clapControlTitle,
+              style =
+                TextStyle(
+                  color = clapFg,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                ),
+              maxLines = 1,
+            )
+          }
+        }
+
+        Spacer(GlanceModifier.width(8.dp))
+
+        Box(
+          modifier =
+            GlanceModifier
+              .defaultWeight()
+              .height(btnHeight)
+              .cornerRadius(12.dp)
+              .background(palette.bad)
+              .padding(1.dp)
+              .clickable(
+                actionStartService(
+                  intent = WidgetActionService.everythingOffIntent(context),
+                  isForegroundService = true,
+                ),
+              ),
+        ) {
+          Row(
+            modifier =
+              GlanceModifier
+                .fillMaxSize()
+                .cornerRadius(11.dp)
+                .background(palette.badSoft)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Image(
+              provider = ImageProvider(R.drawable.ic_widget_power_off),
+              contentDescription = s.everythingOff,
+              colorFilter = ColorFilter.tint(palette.badText),
+              modifier = GlanceModifier.size(14.dp),
+            )
+            Spacer(GlanceModifier.width(6.dp))
+            Text(
+              text = s.everythingOff,
+              style =
+                TextStyle(
+                  color = palette.badText,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                ),
+              maxLines = 1,
+            )
+          }
+        }
+      }
+    }
+  }
+}
