@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer soft badge container inside 66dp safe zone (21..87) -->
+    <path
+        android:fillColor="#131C2E"
+        android:strokeColor="#3B82F6"
+        android:strokeWidth="1.8"
+        android:pathData="M34,24 L74,24 A10,10 0 0,1 84,34 L84,74 A10,10 0 0,1 74,84 L34,84 A10,10 0 0,1 24,74 L24,34 A10,10 0 0,1 34,24 Z" />
+
+    <!-- Subtle inner acoustic ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#3338BDF8"
+        android:strokeWidth="1.4"
+        android:pathData="M54,32 A22,22 0 1,1 53.99,32 Z" />
+
+    <!-- Stylized 5-bar voice equalizer / hub mark -->
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M37,49 A2,2 0 0,1 41,49 L41,59 A2,2 0 0,1 37,59 Z" />
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M44.5,42 A2,2 0 0,1 48.5,42 L48.5,66 A2,2 0 0,1 44.5,66 Z" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M52,36 A2,2 0 0,1 56,36 L56,72 A2,2 0 0,1 52,72 Z" />
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M59.5,42 A2,2 0 0,1 63.5,42 L63.5,66 A2,2 0 0,1 59.5,66 Z" />
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M67,49 A2,2 0 0,1 71,49 L71,59 A2,2 0 0,1 67,59 Z" />
+</vector>

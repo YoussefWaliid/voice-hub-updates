@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Voice Hub</string>
+    <string name="nav_control">Control</string>
+    <string name="nav_commands">Commands</string>
+    <string name="nav_strip">Power Strip</string>
+    <string name="nav_maintenance">Tools</string>
+    <string name="cd_settings">Open settings</string>
+    <string name="cd_theme_toggle">Toggle color theme</string>
+    <string name="cd_everything_off">Turn everything off</string>
+    <string name="cd_master_power">Toggle all outlets</string>
+    <string name="cd_edit_name">Rename outlet</string>
+    <string name="cd_send_phrase">Send phrase to assistant</string>
+    <string name="cd_run_command">Run command</string>
+    <string name="cd_edit_command">Edit command</string>
+    <string name="cd_delete_command">Delete command</string>
+    <string name="cd_copy_url">Copy execution endpoint</string>
+    <string name="cd_add_command">Add new command</string>
+    <string name="cd_refresh">Refresh telemetry</string>
+    <string name="cd_toggle_relays">Toggle Relay 1 and Relay 2</string>
+    <string name="cd_clap_control">Toggle Clap Control</string>
+    <string name="widget_strip_label">Voice Hub · Power Strip</string>
+    <string name="widget_strip_desc">Live outlet switches, active bar, and All ON/OFF controls.</string>
+</resources>

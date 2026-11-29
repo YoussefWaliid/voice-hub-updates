@@ -1,0 +1,6 @@
+{
+  "name": "Voice Hub",
+  "description": "Smart home & voice control hub companion for ESP32 with live telemetry, custom commands, power strip monitoring, IR learning, and serial monitor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

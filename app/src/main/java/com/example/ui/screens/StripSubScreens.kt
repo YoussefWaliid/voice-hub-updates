@@ -1,0 +1,1358 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Bed
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ElectricMeter
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MeetingRoom
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Weekend
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.DailyEnergyRecord
+import com.example.data.model.RoomIconKey
+import com.example.data.model.StripRoom
+import com.example.data.model.StripSubRoute
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalAppStrings
+import com.example.ui.theme.LocalVoiceHubColors
+import com.example.ui.viewmodel.VoiceHubUiState
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+@Composable
+fun StripSubHeader(
+  eyebrow: String,
+  title: String,
+  onBack: () -> Unit,
+  trailing: @Composable (() -> Unit)? = null,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Surface(
+      shape = CircleShape,
+      color = MaterialTheme.colorScheme.surface,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      modifier =
+        Modifier
+          .size(48.dp)
+          .clip(CircleShape)
+          .clickable(onClick = onBack)
+          .testTag("strip_sub_back"),
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Icon(
+          Icons.AutoMirrored.Rounded.ArrowBack,
+          contentDescription = "Back",
+          modifier = Modifier.size(20.dp),
+        )
+      }
+    }
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = eyebrow,
+        fontFamily = JetBrainsMonoFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.5.sp,
+        letterSpacing = 1.sp,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+      )
+      Text(
+        text = title,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    trailing?.invoke()
+  }
+}
+
+@Composable
+fun StripSettingsSubScreen(
+  uiState: VoiceHubUiState,
+  onBack: () -> Unit,
+  onNavigate: (StripSubRoute) -> Unit,
+  onRequestRenameStrip: () -> Unit,
+  onRequestRenameOutlets: () -> Unit,
+  onFetchRaw: () -> Unit,
+) {
+  val s = LocalAppStrings.current
+  val ext = LocalVoiceHubColors.current
+  val strip = uiState.activeStripStatus
+  val direct = uiState.directStripState
+  val cfg = uiState.stripConfig
+  var revealMac by remember { mutableStateOf(false) }
+
+  val macValue =
+    when {
+      !strip?.mac.isNullOrBlank() -> strip!!.mac
+      direct.stripMac.isNotBlank() -> direct.stripMac
+      else -> "--"
+    }
+  val maskedMac =
+    if (revealMac || macValue == "--" || macValue.length < 8) macValue
+    else "${macValue.take(2)}:••:••:••:${macValue.takeLast(5)}"
+
+  val fwValue =
+    when {
+      !strip?.fw.isNullOrBlank() -> strip!!.fw
+      direct.stripFw.isNotBlank() -> direct.stripFw
+      else -> "--"
+    }
+  val uptimeText =
+    if (uiState.isDirectStripMode && direct.isConnected && direct.connectedSinceMs > 0L) {
+      val mins = ((System.currentTimeMillis() - direct.connectedSinceMs) / 60_000L).coerceAtLeast(0L)
+      "${mins / 60}h ${mins % 60}m"
+    } else if (strip != null && strip.on && strip.age >= 0L) {
+      "${strip.age}s ago"
+    } else {
+      "--"
+    }
+
+  Column(modifier = Modifier.fillMaxSize()) {
+    StripSubHeader(
+      eyebrow = s.strip.stripToolsEyebrow,
+      title = s.strip.stripToolsTitle,
+      onBack = onBack,
+    )
+
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      item(key = "section_auto") {
+        SettingsSectionLabel(s.strip.stripSectionAutomation)
+        SettingsGroupCard {
+          SettingsRowItem(
+            icon = Icons.Rounded.CalendarMonth,
+            title = s.strip.stripSubSchedules,
+            subtitle = s.strip.stripSubSchedulesDesc,
+            badgeText = "${cfg.schedules.count { it.enabled }}",
+            onClick = { onNavigate(StripSubRoute.SCHEDULES) },
+            testTag = "settings_row_schedules",
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          SettingsRowItem(
+            icon = Icons.Rounded.Alarm,
+            title = s.strip.stripSubSmartTimer,
+            subtitle = s.strip.stripSubSmartTimerDesc,
+            badgeText = "${cfg.smartTimers.count { it.enabled }}/4",
+            onClick = { onNavigate(StripSubRoute.SMART_TIMER) },
+            testTag = "settings_row_smart_timer",
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          SettingsRowItem(
+            icon = Icons.Rounded.HourglassBottom,
+            title = s.strip.stripSubAutoTimers,
+            subtitle = s.strip.stripSubAutoTimersDesc,
+            badgeText = "${cfg.autoTimers.count { it.enabled }}/4",
+            onClick = { onNavigate(StripSubRoute.AUTO_TIMERS) },
+            testTag = "settings_row_auto_timers",
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          SettingsRowItem(
+            icon = Icons.Rounded.Tune,
+            title = s.strip.stripSubPowerAuto,
+            subtitle = s.strip.stripSubPowerAutoDesc,
+            badgeText = "${cfg.powerAutomations.count { it.enabled }}",
+            onClick = { onNavigate(StripSubRoute.AUTOMATIONS) },
+            testTag = "settings_row_automations",
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          SettingsRowItem(
+            icon = Icons.Rounded.MeetingRoom,
+            title = s.strip.stripQuickRooms,
+            subtitle = s.strip.stripRoomsSettingsDesc,
+            badgeText = "${cfg.rooms.size}",
+            onClick = { onNavigate(StripSubRoute.ROOMS) },
+            testTag = "settings_row_rooms",
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          SettingsRowItem(
+            icon = Icons.Rounded.Bolt,
+            title = s.strip.stripSubVoltageProt,
+            subtitle = s.strip.stripSubVoltageProtDesc,
+            badgeText = if (cfg.voltageProtection.enabled) s.strip.enabledWord else s.strip.disabledWord,
+            badgeHighlight = cfg.voltageProtection.enabled,
+            onClick = { onNavigate(StripSubRoute.VOLTAGE_PROT) },
+            testTag = "settings_row_voltage_prot",
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          SettingsRowItem(
+            icon = Icons.Rounded.Speed,
+            title = s.strip.stripSubCurrentProt,
+            subtitle = s.strip.stripSubCurrentProtDesc,
+            badgeText = if (cfg.currentProtection.enabled) s.strip.enabledWord else s.strip.disabledWord,
+            badgeHighlight = cfg.currentProtection.enabled,
+            onClick = { onNavigate(StripSubRoute.CURRENT_PROT) },
+            testTag = "settings_row_current_prot",
+          )
+        }
+      }
+
+      item(key = "section_energy") {
+        SettingsSectionLabel(s.strip.stripSectionEnergy)
+        SettingsGroupCard {
+          SettingsRowItem(
+            icon = Icons.Rounded.ElectricMeter,
+            title = s.strip.stripSubEnergyCost,
+            subtitle = s.strip.stripSubEnergyCostDesc,
+            badgeText = String.format(Locale.US, "%.2f %s", cfg.tariffEgpPerKwh, s.strip.energyTariffBtn),
+            onClick = { onNavigate(StripSubRoute.ENERGY) },
+            testTag = "settings_row_energy",
+          )
+        }
+      }
+
+      item(key = "section_device") {
+        SettingsSectionLabel(s.strip.stripSectionDevice)
+        SettingsGroupCard {
+          SettingsRowItem(
+            icon = Icons.Rounded.Edit,
+            title = s.strip.stripSubRenameStrip,
+            subtitle = cfg.stripName,
+            onClick = onRequestRenameStrip,
+            testTag = "settings_row_rename_strip",
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          SettingsRowItem(
+            icon = Icons.Rounded.Edit,
+            title = s.strip.stripSubRenameOutlets,
+            subtitle = (0..3).joinToString(" · ") { uiState.prefs.outletNames[it] ?: "${s.outletDefaultPrefix} ${it + 1}" },
+            onClick = onRequestRenameOutlets,
+            testTag = "settings_row_rename_outlets",
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          SettingsRowItem(
+            icon = Icons.Rounded.Shield,
+            title = s.strip.stripSubTapLock,
+            subtitle = s.strip.stripSubTapLockDesc,
+            badgeText = if (cfg.doubleTapGuard || cfg.lockedTargets.isNotEmpty()) s.strip.enabledWord else null,
+            badgeHighlight = true,
+            onClick = { onNavigate(StripSubRoute.SAFETY_LOCK) },
+            testTag = "settings_row_safety_lock",
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          InfoKeyValueRow(label = s.uptimeLabel, value = uptimeText)
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          InfoKeyValueRow(label = s.strip.stripFirmwareLabel, value = fwValue)
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(s.strip.stripMacLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                text = maskedMac,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+              )
+              IconButton(
+                onClick = { revealMac = !revealMac },
+                modifier = Modifier.size(36.dp),
+              ) {
+                Icon(
+                  imageVector = if (revealMac) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                  contentDescription = "Toggle MAC visibility",
+                  modifier = Modifier.size(16.dp),
+                )
+              }
+            }
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+              onClick = onFetchRaw,
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.fillMaxWidth().height(42.dp).testTag("strip_raw_diag_button"),
+            ) {
+              Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(Modifier.width(6.dp))
+              Text(s.inspectRawFrame, style = MaterialTheme.typography.labelMedium)
+            }
+            if (!uiState.stripRawDiagnostic.isNullOrBlank()) {
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.background,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text(
+                  text = uiState.stripRawDiagnostic,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 11.sp,
+                  color = ext.ok,
+                  modifier = Modifier.padding(10.dp),
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SettingsSectionLabel(text: String) {
+  Text(
+    text = text,
+    fontFamily = JetBrainsMonoFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 11.sp,
+    letterSpacing = 0.8.sp,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+  )
+}
+
+@Composable
+private fun SettingsGroupCard(content: @Composable () -> Unit) {
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column { content() }
+  }
+}
+
+@Composable
+private fun SettingsRowItem(
+  icon: ImageVector,
+  title: String,
+  subtitle: String,
+  badgeText: String? = null,
+  badgeHighlight: Boolean = false,
+  onClick: () -> Unit,
+  testTag: String,
+) {
+  val ext = LocalVoiceHubColors.current
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clickable(onClick = onClick)
+        .padding(horizontal = 14.dp, vertical = 12.dp)
+        .testTag(testTag),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Surface(
+      shape = RoundedCornerShape(10.dp),
+      color = ext.chip,
+      modifier = Modifier.size(36.dp),
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+      }
+    }
+    Column(modifier = Modifier.weight(1f)) {
+      Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(
+        subtitle,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    if (!badgeText.isNullOrBlank()) {
+      Surface(
+        shape = CircleShape,
+        color = if (badgeHighlight) ext.okSoft else ext.chip,
+      ) {
+        Text(
+          text = badgeText,
+          style = MaterialTheme.typography.labelSmall,
+          color = if (badgeHighlight) ext.ok else MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+      }
+    }
+    Icon(
+      Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+      contentDescription = null,
+      tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.size(18.dp),
+    )
+  }
+}
+
+@Composable
+private fun InfoKeyValueRow(label: String, value: String) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+      text = value,
+      fontFamily = JetBrainsMonoFontFamily,
+      fontSize = 12.5.sp,
+      fontWeight = FontWeight.SemiBold,
+    )
+  }
+}
+
+@Composable
+fun SafetyLockSubScreen(
+  uiState: VoiceHubUiState,
+  onBack: () -> Unit,
+  onSetDoubleTap: (Boolean) -> Unit,
+  onToggleLockedTarget: (Int) -> Unit,
+) {
+  val s = LocalAppStrings.current
+  val ext = LocalVoiceHubColors.current
+  val cfg = uiState.stripConfig
+  val lockedSet = remember(cfg.lockedTargets) { cfg.lockedTargets.toSet() }
+
+  Column(modifier = Modifier.fillMaxSize()) {
+    StripSubHeader(
+      eyebrow = s.strip.stripSectionDevice,
+      title = s.strip.stripSubTapLock,
+      onBack = onBack,
+    )
+
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(14.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      item(key = "double_tap_guard") {
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Surface(shape = RoundedCornerShape(10.dp), color = ext.chip, modifier = Modifier.size(40.dp)) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+              }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(s.strip.stripDoubleTapTitle, style = MaterialTheme.typography.titleSmall)
+              Text(
+                s.strip.stripDoubleTapDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = cfg.doubleTapGuard,
+              onCheckedChange = onSetDoubleTap,
+              modifier = Modifier.testTag("safety_double_tap_switch"),
+            )
+          }
+        }
+      }
+
+      item(key = "lock_targets_card") {
+        SettingsGroupCard {
+          val masterLocked = -1 in lockedSet
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Icon(
+                Icons.Rounded.Lock,
+                contentDescription = null,
+                tint = if (masterLocked) ext.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(s.strip.stripMasterButtonLabel, style = MaterialTheme.typography.titleSmall)
+            }
+            Switch(
+              checked = masterLocked,
+              onCheckedChange = { onToggleLockedTarget(-1) },
+              modifier = Modifier.testTag("lock_target_master"),
+            )
+          }
+
+          for (idx in 0..3) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            val isLocked = idx in lockedSet
+            val name = uiState.prefs.outletNames[idx] ?: "${s.outletDefaultPrefix} ${idx + 1}"
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(
+                  Icons.Rounded.Lock,
+                  contentDescription = null,
+                  tint = if (isLocked) ext.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(18.dp),
+                )
+                Text(name, style = MaterialTheme.typography.titleSmall)
+              }
+              Switch(
+                checked = isLocked,
+                onCheckedChange = { onToggleLockedTarget(idx) },
+                modifier = Modifier.testTag("lock_target_$idx"),
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun EnergyConsumptionSubScreen(
+  uiState: VoiceHubUiState,
+  onBack: () -> Unit,
+  onSaveTariff: (Double) -> Unit,
+) {
+  val s = LocalAppStrings.current
+  val ext = LocalVoiceHubColors.current
+  var rangeDays by remember { mutableStateOf(7) }
+  var selectedBarIndex by remember { mutableStateOf<Int?>(null) }
+  var showTariffDialog by remember { mutableStateOf(false) }
+
+  val records = remember(uiState.stripConfig.dailyEnergyHistory, rangeDays) {
+    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    val byDate = uiState.stripConfig.dailyEnergyHistory.associateBy { it.dateKey }
+    val cal = Calendar.getInstance()
+    cal.add(Calendar.DAY_OF_YEAR, -(rangeDays - 1))
+    List(rangeDays) {
+      val key = fmt.format(cal.time)
+      cal.add(Calendar.DAY_OF_YEAR, 1)
+      byDate[key] ?: DailyEnergyRecord(dateKey = key)
+    }
+  }
+
+  val totalKwh = records.sumOf { it.totalKwh }
+  val avgDayKwh = if (records.isNotEmpty()) totalKwh / records.size else 0.0
+  val tariff = uiState.stripConfig.tariffEgpPerKwh
+  val totalCost = totalKwh * tariff
+  val perOutletKwh = remember(records) {
+    List(4) { idx -> records.sumOf { it.outletKwh.getOrNull(idx) ?: 0.0 } }
+  }
+  val maxOutletKwh = (perOutletKwh.maxOrNull() ?: 0.0).coerceAtLeast(0.001)
+
+  Column(modifier = Modifier.fillMaxSize()) {
+    StripSubHeader(
+      eyebrow = s.strip.energyEyebrow,
+      title = s.strip.energyTitle,
+      onBack = onBack,
+      trailing = {
+        OutlinedButton(
+          onClick = { showTariffDialog = true },
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+          modifier = Modifier.height(38.dp).testTag("energy_tariff_btn"),
+        ) {
+          Text("${s.strip.energyTariffBtn}: ${String.format(Locale.US, "%.2f", tariff)}", style = MaterialTheme.typography.labelSmall)
+        }
+      },
+    )
+
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      item(key = "range_toggle") {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = ext.well,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            listOf(7 to s.strip.energy7Days, 30 to s.strip.energy30Days, 90 to s.strip.energy90Days).forEach { (days, label) ->
+              val sel = rangeDays == days
+              Box(
+                modifier =
+                  Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (sel) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clickable {
+                      rangeDays = days
+                      selectedBarIndex = null
+                    }
+                    .testTag("energy_range_$days"),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = label,
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                  color = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          }
+        }
+      }
+
+      item(key = "summary_cards") {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.weight(1f),
+          ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(s.strip.energyTotalUsed, fontFamily = JetBrainsMonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(
+                text = String.format(Locale.US, "%.2f kWh", totalKwh),
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Text(
+                text = "${s.strip.energyAvgDay} ${String.format(Locale.US, "%.2f", avgDayKwh)} kWh/d",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.weight(1f),
+          ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(s.strip.energyEstCost, fontFamily = JetBrainsMonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(
+                text = String.format(Locale.US, "%.2f EGP", totalCost),
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Text(
+                text = String.format(Locale.US, "%.2f %s", tariff, s.strip.energyTariffUnit),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      }
+
+      item(key = "daily_chart") {
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(s.strip.energyDailyChartTitle, style = MaterialTheme.typography.titleSmall)
+              val picked = selectedBarIndex?.let { records.getOrNull(it) }
+              Text(
+                text =
+                  if (picked != null) "${picked.dateKey.takeLast(5)} · ${String.format(Locale.US, "%.3f kWh", picked.totalKwh)}"
+                  else s.strip.energyTapBarHint,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+
+            val barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
+            val selectedColor = MaterialTheme.colorScheme.primary
+            val mutedLine = MaterialTheme.colorScheme.outline
+            val maxVal = (records.maxOfOrNull { it.totalKwh } ?: 0.0).coerceAtLeast(0.05)
+
+            Canvas(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .height(160.dp)
+                  .pointerInput(records) {
+                    detectTapGestures { offset ->
+                      if (records.isNotEmpty() && size.width > 0) {
+                        val idx = ((offset.x / size.width) * records.size).toInt().coerceIn(0, records.lastIndex)
+                        selectedBarIndex = idx
+                      }
+                    }
+                  },
+            ) {
+              val n = records.size.coerceAtLeast(1)
+              val slotW = size.width / n
+              val barW = (slotW * 0.62f).coerceIn(3f, 32f)
+              val topPad = 8f
+              val chartH = (size.height - topPad - 6f).coerceAtLeast(10f)
+
+              // Average dashed line
+              val avgRatio = (avgDayKwh / maxVal).toFloat().coerceIn(0f, 1f)
+              val avgY = topPad + chartH * (1f - avgRatio)
+              drawLine(
+                color = mutedLine,
+                start = Offset(0f, avgY),
+                end = Offset(size.width, avgY),
+                strokeWidth = 2f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+              )
+
+              records.forEachIndexed { idx, rec ->
+                val ratio = (rec.totalKwh / maxVal).toFloat().coerceIn(0f, 1f)
+                val barH = (chartH * ratio).coerceAtLeast(if (rec.totalKwh > 0.0) 6f else 2f)
+                val x = idx * slotW + (slotW - barW) / 2f
+                val y = topPad + (chartH - barH)
+                val isSelected = selectedBarIndex == idx
+                drawRoundRect(
+                  color =
+                    when {
+                      isSelected -> selectedColor
+                      rec.totalKwh > 0.0 -> barColor
+                      else -> mutedLine.copy(alpha = 0.45f)
+                    },
+                  topLeft = Offset(x, y),
+                  size = Size(barW, barH),
+                  cornerRadius = CornerRadius(4f, 4f),
+                )
+              }
+            }
+
+            if (totalKwh <= 0.0) {
+              Text(
+                text = s.strip.energyNoHistoryMsg,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      }
+
+      item(key = "by_outlet") {
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(s.strip.energyByOutletTitle, style = MaterialTheme.typography.titleSmall)
+            for (idx in 0..3) {
+              val name = uiState.prefs.outletNames[idx] ?: "${s.outletDefaultPrefix} ${idx + 1}"
+              val kwh = perOutletKwh[idx]
+              val ratio = (kwh / maxOutletKwh).toFloat().coerceIn(0f, 1f)
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                  Text(name, style = MaterialTheme.typography.bodyMedium)
+                  Text(
+                    text = String.format(Locale.US, "%.3f kWh", kwh),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                Box(
+                  modifier =
+                    Modifier
+                      .fillMaxWidth()
+                      .height(6.dp)
+                      .clip(CircleShape)
+                      .background(ext.well),
+                ) {
+                  Box(
+                    modifier =
+                      Modifier
+                        .fillMaxWidth(ratio)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (showTariffDialog) {
+    var draft by remember(tariff) { mutableStateOf(String.format(Locale.US, "%.2f", tariff)) }
+    AlertDialog(
+      onDismissRequest = { showTariffDialog = false },
+      title = { Text(s.strip.energyTariffBtn) },
+      text = {
+        OutlinedTextField(
+          value = draft,
+          onValueChange = { draft = it },
+          label = { Text(s.strip.energyTariffUnit) },
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        Button(onClick = {
+          draft.toDoubleOrNull()?.let { onSaveTariff(it.coerceAtLeast(0.0)) }
+          showTariffDialog = false
+        }) {
+          Text(s.save)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showTariffDialog = false }) { Text(s.cancel) }
+      },
+    )
+  }
+}
+
+@Composable
+fun RoomsSubScreen(
+  uiState: VoiceHubUiState,
+  onBack: () -> Unit,
+  onSaveRoom: (StripRoom) -> Unit,
+  onDeleteRoom: (String) -> Unit,
+  onSetRoomOutlets: (StripRoom, Boolean) -> Unit,
+  onToggleOutlet: (Int) -> Unit,
+) {
+  val s = LocalAppStrings.current
+  val ext = LocalVoiceHubColors.current
+  val strip = uiState.activeStripStatus
+  val isConnected = strip?.on == true
+  var editingRoom by remember { mutableStateOf<StripRoom?>(null) }
+  var showEditor by remember { mutableStateOf(false) }
+
+  Scaffold(
+    containerColor = Color.Transparent,
+    floatingActionButton = {
+      FloatingActionButton(
+        onClick = {
+          editingRoom = null
+          showEditor = true
+        },
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = Color.White,
+        modifier = Modifier.testTag("rooms_add_fab"),
+      ) {
+        Icon(Icons.Rounded.Add, contentDescription = s.strip.newRoomBtn)
+      }
+    },
+  ) { innerPadding ->
+    Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+      StripSubHeader(
+        eyebrow = s.strip.roomsEyebrow,
+        title = s.strip.roomsTitle,
+        onBack = onBack,
+      )
+
+      if (uiState.stripConfig.rooms.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+          Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Rounded.GridView, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(44.dp))
+            Text(s.strip.roomsEmptyTitle, style = MaterialTheme.typography.titleMedium)
+            Text(
+              s.strip.roomsEmptyDesc,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      } else {
+        LazyColumn(
+          modifier = Modifier.fillMaxSize(),
+          contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 84.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          items(uiState.stripConfig.rooms, key = { it.id }) { room ->
+            val roomOutlets = room.outletIndices.distinct().filter { it in 0..3 }
+            val onCount = roomOutlets.count { idx -> strip?.o?.getOrNull(idx)?.isOn == true }
+            val roomWatts = roomOutlets.sumOf { idx -> (strip?.o?.getOrNull(idx)?.w ?: 0f).toDouble() }.toFloat()
+            val progress = if (roomOutlets.isNotEmpty()) onCount.toFloat() / roomOutlets.size else 0f
+
+            Surface(
+              shape = RoundedCornerShape(18.dp),
+              color = MaterialTheme.colorScheme.surface,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+              modifier = Modifier.fillMaxWidth().testTag("room_card_${room.id}"),
+            ) {
+              Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  Surface(shape = RoundedCornerShape(12.dp), color = ext.chip, modifier = Modifier.size(42.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                      Icon(roomIconVector(room.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                  }
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(room.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                      text = "${roomOutlets.size} ${s.strip.outletsSectionLabel.lowercase()} · $onCount ${s.statusOn}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                  Text(
+                    text = String.format(Locale.US, "%.1f W", roomWatts),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = if (onCount > 0 && isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  IconButton(
+                    onClick = {
+                      editingRoom = room
+                      showEditor = true
+                    },
+                    modifier = Modifier.size(36.dp),
+                  ) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Edit room", modifier = Modifier.size(18.dp))
+                  }
+                }
+
+                Box(
+                  modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(ext.well),
+                ) {
+                  Box(
+                    modifier = Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                  )
+                }
+
+                roomOutlets.forEach { idx ->
+                  val outlet = strip?.o?.getOrNull(idx)
+                  val active = isConnected && outlet?.isOn == true
+                  val oName = uiState.prefs.outletNames[idx] ?: "${s.outletDefaultPrefix} ${idx + 1}"
+                  Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.background,
+                    border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline),
+                    modifier =
+                      Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = isConnected) { onToggleOutlet(idx) },
+                  ) {
+                    Row(
+                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                      DoubleProngSocketBadge(isOn = active, badgeSize = 30.dp)
+                      Text(oName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                      Text(
+                        text = if (active) String.format(Locale.US, "%.1f W", outlet?.w ?: 0f) else s.statusOff,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
+                  }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedButton(
+                    onClick = { onSetRoomOutlets(room, true) },
+                    enabled = isConnected,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f).height(42.dp),
+                  ) {
+                    Text(s.strip.roomAllOn, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                  }
+                  OutlinedButton(
+                    onClick = { onSetRoomOutlets(room, false) },
+                    enabled = isConnected,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f).height(42.dp),
+                  ) {
+                    Text(s.strip.roomAllOff)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (showEditor) {
+    RoomEditorModalSheet(
+      initial = editingRoom,
+      outletNames = uiState.prefs.outletNames,
+      onDismiss = { showEditor = false },
+      onSave = { room ->
+        onSaveRoom(room)
+        showEditor = false
+      },
+      onDelete = { id ->
+        onDeleteRoom(id)
+        showEditor = false
+      },
+    )
+  }
+}
+
+private fun roomIconVector(key: RoomIconKey): ImageVector =
+  when (key) {
+    RoomIconKey.GRID -> Icons.Rounded.GridView
+    RoomIconKey.BRIEFCASE -> Icons.Rounded.Work
+    RoomIconKey.COUCH -> Icons.Rounded.Weekend
+    RoomIconKey.BED -> Icons.Rounded.Bed
+    RoomIconKey.BOLT -> Icons.Rounded.Bolt
+    RoomIconKey.FLOWER -> Icons.Rounded.LocalFlorist
+  }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RoomEditorModalSheet(
+  initial: StripRoom?,
+  outletNames: Map<Int, String>,
+  onDismiss: () -> Unit,
+  onSave: (StripRoom) -> Unit,
+  onDelete: (String) -> Unit,
+) {
+  val s = LocalAppStrings.current
+  val ext = LocalVoiceHubColors.current
+  var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
+  var icon by remember(initial) { mutableStateOf(initial?.icon ?: RoomIconKey.GRID) }
+  var selectedOutlets by remember(initial) { mutableStateOf(initial?.outletIndices?.toSet() ?: setOf(0)) }
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor = MaterialTheme.colorScheme.surface,
+  ) {
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 16.dp)
+          .navigationBarsPadding()
+          .padding(bottom = 20.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(s.strip.editRoomTitle, style = MaterialTheme.typography.titleLarge)
+        if (initial != null) {
+          IconButton(onClick = { onDelete(initial.id) }) {
+            Icon(Icons.Rounded.Delete, contentDescription = s.deleteWord, tint = ext.bad)
+          }
+        }
+      }
+
+      OutlinedTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = { Text(s.strip.roomNameLabel) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("room_name_input"),
+      )
+
+      Text(s.strip.iconLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RoomIconKey.entries.forEach { key ->
+          val picked = icon == key
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (picked) ext.chip else MaterialTheme.colorScheme.background,
+            border = BorderStroke(1.5.dp, if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+            modifier =
+              Modifier
+                .weight(1f)
+                .height(48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { icon = key },
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                roomIconVector(key),
+                contentDescription = key.name,
+                tint = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      }
+
+      Text(s.strip.outletsSectionLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      for (idx in 0..3) {
+        val oName = outletNames[idx] ?: "${s.outletDefaultPrefix} ${idx + 1}"
+        val checked = idx in selectedOutlets
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .clickable {
+                selectedOutlets = if (checked) selectedOutlets - idx else selectedOutlets + idx
+              }
+              .padding(vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Checkbox(
+            checked = checked,
+            onCheckedChange = {
+              selectedOutlets = if (checked) selectedOutlets - idx else selectedOutlets + idx
+            },
+          )
+          Text(oName, style = MaterialTheme.typography.bodyLarge)
+        }
+      }
+
+      Button(
+        onClick = {
+          onSave(
+            StripRoom(
+              id = initial?.id ?: UUID.randomUUID().toString(),
+              name = name.trim().ifBlank { s.strip.roomsTitle },
+              icon = icon,
+              outletIndices = selectedOutlets.sorted(),
+            ),
+          )
+        },
+        enabled = name.isNotBlank() && selectedOutlets.isNotEmpty(),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("room_save_button"),
+      ) {
+        Text(s.save, fontWeight = FontWeight.Bold)
+      }
+    }
+  }
+}
+
+@Composable
+fun AlertsSubScreen(
+  uiState: VoiceHubUiState,
+  needsNotificationPermission: Boolean,
+  onRequestNotificationPermission: () -> Unit,
+  onClearAlerts: () -> Unit,
+  onBack: () -> Unit,
+) {
+  val s = LocalAppStrings.current
+  val ext = LocalVoiceHubColors.current
+  val timeFmt = remember { SimpleDateFormat("MMM d · HH:mm:ss", Locale.getDefault()) }
+
+  Column(modifier = Modifier.fillMaxSize()) {
+    StripSubHeader(
+      eyebrow = s.strip.alertsEyebrow,
+      title = s.strip.alertsTitle,
+      onBack = onBack,
+      trailing = {
+        if (uiState.stripConfig.alerts.isNotEmpty()) {
+          IconButton(onClick = onClearAlerts, modifier = Modifier.testTag("alerts_clear_btn")) {
+            Icon(Icons.Rounded.DeleteSweep, contentDescription = s.clear)
+          }
+        }
+      },
+    )
+
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      if (needsNotificationPermission) {
+        item(key = "notif_perm") {
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+              Column(modifier = Modifier.weight(1f)) {
+                Text(s.strip.stripEnableNotifTitle, style = MaterialTheme.typography.titleSmall)
+                Text(s.strip.stripEnableNotifBody, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+              Button(onClick = onRequestNotificationPermission) {
+                Text(s.strip.stripEnableNotifBtn)
+              }
+            }
+          }
+        }
+      }
+
+      if (uiState.stripConfig.alerts.isEmpty()) {
+        item(key = "empty") {
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = s.strip.alertsEmptyMsg,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(18.dp),
+            )
+          }
+        }
+      } else {
+        items(uiState.stripConfig.alerts, key = { it.id }) { alert ->
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (alert.isWarning) ext.badSoft else MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, if (alert.isWarning) ext.bad.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.Top,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                imageVector = if (alert.isWarning) Icons.Rounded.WarningAmber else Icons.Rounded.NotificationsActive,
+                contentDescription = null,
+                tint = if (alert.isWarning) ext.bad else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+              )
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                  Text(alert.title, style = MaterialTheme.typography.titleSmall)
+                  Text(
+                    text = timeFmt.format(Date(alert.timestampMs)),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                Text(alert.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
