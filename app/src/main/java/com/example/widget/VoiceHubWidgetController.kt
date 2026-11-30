@@ -360,6 +360,8 @@ object VoiceHubWidgetController {
         else repo.getCommands().getOrNull().orEmpty()
       val resolved = ControlSlotResolver.resolve(cmds, prefs.pinnedSlots)
 
+      val excludedHubIdx = DeviceStateInference.resolveProtectedHubOutletIndex(stripCfg)
+
       if (prefs.connectionMode == ConnectionMode.REMOTE) {
         val mqttCfg = prefs.toMqttConfig()
         if (!mqttCfg.isValid) {
@@ -376,10 +378,23 @@ object VoiceHubWidgetController {
           if (r.isSuccess && r.getOrNull()?.brokerConnected == true) anyOk = true
           delay(120L)
         }
-        if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN && DirectStripServer.state.value.isConnected) {
-          if (DirectStripServer.sendOnoff(0, "off").isSuccess) anyOk = true
+        if (excludedHubIdx !in 0..3) {
+          if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN && DirectStripServer.state.value.isConnected) {
+            if (DirectStripServer.sendOnoff(0, "off").isSuccess) anyOk = true
+          } else {
+            if (mqtt.executeOneShot(mqttCfg, "cmd/strip", "0:off", waitAfterPublishMs = 350L).isSuccess) anyOk = true
+          }
         } else {
-          if (mqtt.executeOneShot(mqttCfg, "cmd/strip", "0:off", waitAfterPublishMs = 350L).isSuccess) anyOk = true
+          for (idx in 0..3) {
+            if (idx == excludedHubIdx) continue
+            val outletNum = idx + 1
+            if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN && DirectStripServer.state.value.isConnected) {
+              if (DirectStripServer.sendOnoff(outletNum, "off").isSuccess) anyOk = true
+            } else {
+              if (mqtt.executeOneShot(mqttCfg, "cmd/strip", "$outletNum:off", waitAfterPublishMs = 200L).isSuccess) anyOk = true
+            }
+            delay(80L)
+          }
         }
         if (mqtt.executeOneShot(mqttCfg, "cmd/relay", "1:off", waitAfterPublishMs = 300L).isSuccess) anyOk = true
         delay(80L)
@@ -389,7 +404,7 @@ object VoiceHubWidgetController {
         val clearedDevices = snapshot.devices.map { it.copy(isOn = false) }
         snapshot.copy(
           hubOnline = anyOk || snapshot.hubOnline,
-          stripStatus = ensureAllOutletsState(snapshot.stripStatus, false),
+          stripStatus = ensureOutletsOffExcept(snapshot.stripStatus, excludedHubIdx),
           relay1On = false,
           relay2On = false,
           devices = clearedDevices,
@@ -413,16 +428,29 @@ object VoiceHubWidgetController {
           delay(80L)
           if (repo.setRelay(2, "off").isSuccess) anyOk = true
         }
-        if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN && DirectStripServer.state.value.isConnected) {
-          if (DirectStripServer.sendOnoff(0, "off").isSuccess) anyOk = true
-        } else if (prefs.espHost.isNotBlank()) {
-          if (repo.setStripOutlet(0, "off").isSuccess) anyOk = true
+        if (excludedHubIdx !in 0..3) {
+          if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN && DirectStripServer.state.value.isConnected) {
+            if (DirectStripServer.sendOnoff(0, "off").isSuccess) anyOk = true
+          } else if (prefs.espHost.isNotBlank()) {
+            if (repo.setStripOutlet(0, "off").isSuccess) anyOk = true
+          }
+        } else {
+          for (idx in 0..3) {
+            if (idx == excludedHubIdx) continue
+            val outletNum = idx + 1
+            if (stripCfg.connectionMode == StripConnectionMode.DIRECT_LAN && DirectStripServer.state.value.isConnected) {
+              if (DirectStripServer.sendOnoff(outletNum, "off").isSuccess) anyOk = true
+            } else if (prefs.espHost.isNotBlank()) {
+              if (repo.setStripOutlet(outletNum, "off").isSuccess) anyOk = true
+            }
+            delay(80L)
+          }
         }
         ControlDeviceKey.entries.forEach { prefsRepo.setTrackedDeviceState(it.key, false) }
         val clearedDevices = snapshot.devices.map { it.copy(isOn = false) }
         snapshot.copy(
           hubOnline = anyOk,
-          stripStatus = ensureAllOutletsState(snapshot.stripStatus, false),
+          stripStatus = ensureOutletsOffExcept(snapshot.stripStatus, excludedHubIdx),
           relay1On = false,
           relay2On = false,
           devices = clearedDevices,
@@ -633,6 +661,19 @@ object VoiceHubWidgetController {
     val base = strip ?: StripStatus(on = true, o = List(4) { StripOutlet() })
     val padded = List(4) { idx -> base.o.getOrElse(idx) { StripOutlet() } }
     val updatedOutlets = padded.map { it.copy(on = if (wantOn) 1 else 0) }
+    return base.copy(on = true, o = updatedOutlets)
+  }
+
+  private fun ensureOutletsOffExcept(
+    strip: StripStatus?,
+    excludedIndex: Int,
+  ): StripStatus {
+    val base = strip ?: StripStatus(on = true, o = List(4) { StripOutlet() })
+    val padded = List(4) { idx -> base.o.getOrElse(idx) { StripOutlet() } }
+    val updatedOutlets =
+      padded.mapIndexed { idx, outlet ->
+        if (idx == excludedIndex) outlet else outlet.copy(on = 0)
+      }
     return base.copy(on = true, o = updatedOutlets)
   }
 }

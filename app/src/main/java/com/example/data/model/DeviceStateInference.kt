@@ -20,8 +20,38 @@ object DeviceStateInference {
 
   private val rxTv = Regex("\\btv\\b|تلفزيون|تليفزيون|تلفاز|شاشة", RegexOption.IGNORE_CASE)
   private val rxAc = Regex("\\bac\\b|a/c|تكييف|مكيف|air ?con", RegexOption.IGNORE_CASE)
+  private val rxPc = Regex("\\bpc\\b|computer|desktop|workstation|gaming|rig|كمبيوتر|حاسوب|بي\\s*سي|كيسة|كيسه", RegexOption.IGNORE_CASE)
   private val rxCeil = Regex("ceiling|celling|سقف|سقفي", RegexOption.IGNORE_CASE)
   private val rxRing = Regex("ring|رينج|رنج", RegexOption.IGNORE_CASE)
+
+  fun isPcStripOutlet(
+    outletIndex: Int,
+    outletNames: Map<Int, String>,
+    commands: List<VoiceCommand>,
+    resolvedSlots: Map<ControlSlot, Int>,
+  ): Boolean {
+    if (outletIndex !in 0..3) return false
+    val name = outletNames[outletIndex].orEmpty()
+    if (name.isNotBlank() && rxPc.containsMatchIn(name)) return true
+    val pcCmdIds = listOfNotNull(
+      resolvedSlots[ControlSlot.PC_ON],
+      resolvedSlots[ControlSlot.PC_OFF],
+      resolvedSlots[ControlSlot.PC_SLEEP],
+    )
+    for (cmdId in pcCmdIds) {
+      val cmd = commands.firstOrNull { it.id == cmdId } ?: continue
+      for (step in cmd.steps) {
+        if (StepType.fromApi(step.type) == StepType.STRIP) {
+          val n = step.`val`.substringBefore(':').trim().toIntOrNull()
+          if (n == outletIndex + 1) return true
+        }
+      }
+    }
+    return false
+  }
+
+  fun resolveProtectedHubOutletIndex(config: StripFeatureConfig): Int =
+    if (config.keepHubOutletOnInEverythingOff) config.hubOutletIndex.coerceIn(0, 3) else -1
 
   private val rxOffWord =
     Regex("\\boff\\b|shut ?down|اطفاء|إطفاء|اطفي|أطفي|اقفل|أقفل|اغلاق|إغلاق|ايقاف|إيقاف|وقف|قفل", RegexOption.IGNORE_CASE)

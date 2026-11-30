@@ -145,6 +145,9 @@ data class StripFeatureConfig(
   val stripName: String = "Outlet LG",
   val doubleTapGuard: Boolean = false,
   val lockedTargets: List<Int> = emptyList(), // -1 = master hub button, 0..3 = outlets
+  val keepHubOutletOnInEverythingOff: Boolean = true,
+  val hubOutletIndex: Int = 3, // 0-based index 3 = 4th outlet (Hub)
+  val confirmOffOutlets: List<Int> = emptyList(), // 0..3 outlets prompting before turn-off while ON
   val tariffEgpPerKwh: Double = 1.0,
   val rooms: List<StripRoom> = emptyList(),
   val schedules: List<StripSchedule> = emptyList(),

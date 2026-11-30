@@ -108,6 +108,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DailyEnergyRecord
+import com.example.data.model.DeviceStateInference
 import com.example.data.model.RoomIconKey
 import com.example.data.model.StripRoom
 import com.example.data.model.StripSubRoute
@@ -515,11 +516,14 @@ fun SafetyLockSubScreen(
   onBack: () -> Unit,
   onSetDoubleTap: (Boolean) -> Unit,
   onToggleLockedTarget: (Int) -> Unit,
+  onSetKeepHubOutletOn: (Boolean) -> Unit,
+  onToggleConfirmOffOutlet: (Int) -> Unit,
 ) {
   val s = LocalAppStrings.current
   val ext = LocalVoiceHubColors.current
   val cfg = uiState.stripConfig
   val lockedSet = remember(cfg.lockedTargets) { cfg.lockedTargets.toSet() }
+  val confirmOffSet = remember(cfg.confirmOffOutlets) { cfg.confirmOffOutlets.toSet() }
 
   Column(modifier = Modifier.fillMaxSize()) {
     StripSubHeader(
@@ -533,6 +537,40 @@ fun SafetyLockSubScreen(
       contentPadding = PaddingValues(14.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      item(key = "hub_protect_card") {
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Surface(shape = RoundedCornerShape(10.dp), color = ext.okSoft, modifier = Modifier.size(40.dp)) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Shield, contentDescription = null, tint = ext.ok)
+              }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(s.strip.hubProtectTitle, style = MaterialTheme.typography.titleSmall)
+              Text(
+                s.strip.hubProtectDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = cfg.keepHubOutletOnInEverythingOff,
+              onCheckedChange = onSetKeepHubOutletOn,
+              modifier = Modifier.testTag("safety_keep_hub_outlet_switch"),
+            )
+          }
+        }
+      }
+
       item(key = "double_tap_guard") {
         Surface(
           shape = RoundedCornerShape(16.dp),
@@ -563,6 +601,66 @@ fun SafetyLockSubScreen(
               onCheckedChange = onSetDoubleTap,
               modifier = Modifier.testTag("safety_double_tap_switch"),
             )
+          }
+        }
+      }
+
+      item(key = "confirm_off_outlets_card") {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            s.strip.confirmOffSectionTitle,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+          )
+          SettingsGroupCard {
+            for (idx in 0..3) {
+              if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+              val isAutoPc =
+                DeviceStateInference.isPcStripOutlet(
+                  outletIndex = idx,
+                  outletNames = uiState.prefs.outletNames,
+                  commands = uiState.commands,
+                  resolvedSlots = uiState.resolvedSlots,
+                )
+              val checked = isAutoPc || (idx in confirmOffSet)
+              val name = uiState.prefs.outletNames[idx] ?: "${s.outletDefaultPrefix} ${idx + 1}"
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Icon(
+                    Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = if (checked) ext.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Text(name, style = MaterialTheme.typography.titleSmall)
+                  if (isAutoPc) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = ext.warn.copy(alpha = 0.14f)) {
+                      Text(
+                        text = s.strip.confirmOffAutoPcBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ext.warn,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                      )
+                    }
+                  }
+                }
+                Switch(
+                  checked = checked,
+                  enabled = !isAutoPc,
+                  onCheckedChange = { onToggleConfirmOffOutlet(idx) },
+                  modifier = Modifier.testTag("confirm_off_target_$idx"),
+                )
+              }
+            }
           }
         }
       }

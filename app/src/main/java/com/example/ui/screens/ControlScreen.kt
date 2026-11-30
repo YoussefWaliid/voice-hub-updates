@@ -42,22 +42,11 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.SwapHoriz
-import android.Manifest
-import android.app.Activity
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.IconButton
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
+import com.example.ui.components.rememberVoiceCommandTrigger
 import com.example.ui.util.BiometricAuthHelper
 import com.example.ui.util.findFragmentActivity
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -100,6 +89,7 @@ import com.example.data.model.ConnectionState
 import com.example.data.model.ControlDeviceKey
 import com.example.data.model.ControlSlot
 import com.example.data.model.DeviceLiveState
+import com.example.data.model.DeviceStateInference
 import com.example.data.model.DeviceStateSource
 import com.example.data.model.VoiceCommand
 import com.example.ui.components.ConnectionStatusChip
@@ -163,6 +153,7 @@ fun ControlScreen(
 
   var editCommandsMode by remember { mutableStateOf(false) }
   var pendingConfirm by remember { mutableStateOf<PendingConfirmAction?>(null) }
+  var pendingOutletTurnOffConfirmIdx by remember { mutableStateOf<Int?>(null) }
   var renamingOutletIndex by remember { mutableStateOf<Int?>(null) }
   var pinningCommand by remember { mutableStateOf<VoiceCommand?>(null) }
 
@@ -482,6 +473,17 @@ fun ControlScreen(
                         isOn != pending.wantOn
                     val outletName = uiState.prefs.outletNames[idx] ?: "${s.outletDefaultPrefix} ${idx + 1}"
 
+                    val requiresConfirmOff =
+                      isOn && (
+                        idx in uiState.stripConfig.confirmOffOutlets ||
+                          DeviceStateInference.isPcStripOutlet(
+                            outletIndex = idx,
+                            outletNames = uiState.prefs.outletNames,
+                            commands = uiState.commands,
+                            resolvedSlots = uiState.resolvedSlots,
+                          )
+                      )
+
                     ControlOutletTile(
                       index = idx,
                       name = outletName,
@@ -491,8 +493,13 @@ fun ControlScreen(
                       isPending = isPending,
                       watts = outlet?.w ?: 0f,
                       onClick = {
-                        performHaptic(haptics, hapticsEnabled)
-                        onToggleOutlet(idx)
+                        if (requiresConfirmOff) {
+                          performHaptic(haptics, hapticsEnabled, heavy = true)
+                          pendingOutletTurnOffConfirmIdx = idx
+                        } else {
+                          performHaptic(haptics, hapticsEnabled)
+                          onToggleOutlet(idx)
+                        }
                       },
                       onLongClick = {
                         performHaptic(haptics, hapticsEnabled, heavy = true)
@@ -880,6 +887,37 @@ fun ControlScreen(
       },
       dismissButton = {
         TextButton(onClick = { pendingConfirm = null }) { Text(s.cancel) }
+      },
+    )
+  }
+
+  pendingOutletTurnOffConfirmIdx?.let { idx ->
+    val outletName = uiState.prefs.outletNames[idx] ?: "${s.outletDefaultPrefix} ${idx + 1}"
+    AlertDialog(
+      onDismissRequest = { pendingOutletTurnOffConfirmIdx = null },
+      icon = {
+        Icon(
+          Icons.Rounded.WarningAmber,
+          contentDescription = null,
+          tint = ext.bad,
+        )
+      },
+      title = { Text(String.format(s.strip.outletTurnOffConfirmTitle, outletName)) },
+      text = { Text(String.format(s.strip.outletTurnOffConfirmBody, outletName)) },
+      confirmButton = {
+        Button(
+          onClick = {
+            pendingOutletTurnOffConfirmIdx = null
+            onToggleOutlet(idx)
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = ext.bad, contentColor = Color.White),
+          modifier = Modifier.testTag("confirm_outlet_turn_off_$idx"),
+        ) {
+          Text(s.strip.outletTurnOffConfirmYes, fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingOutletTurnOffConfirmIdx = null }) { Text(s.cancel) }
       },
     )
   }
@@ -1466,207 +1504,18 @@ private fun AssistantInputBar(
   hapticsEnabled: Boolean,
   onSendPhrase: (String) -> Unit,
 ) {
-  val context = LocalContext.current
   val s = LocalAppStrings.current
   val haptics = LocalHapticFeedback.current
   var assistantPhrase by remember { mutableStateOf("") }
-  var isInlineListening by remember { mutableStateOf(false) }
-  var activeRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
-  DisposableEffect(Unit) {
-    onDispose {
-      runCatching {
-        activeRecognizer?.cancel()
-        activeRecognizer?.destroy()
-      }
-      activeRecognizer = null
-    }
-  }
-
-  val startInlineSpeechRecognizer: () -> Unit = {
-    if (SpeechRecognizer.isRecognitionAvailable(context)) {
-      runCatching {
-        activeRecognizer?.destroy()
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
-        activeRecognizer = recognizer
-        recognizer.setRecognitionListener(
-          object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-              isInlineListening = true
-            }
-
-            override fun onBeginningOfSpeech() {}
-
-            override fun onRmsChanged(rmsdB: Float) {}
-
-            override fun onBufferReceived(buffer: ByteArray?) {}
-
-            override fun onEndOfSpeech() {
-              isInlineListening = false
-            }
-
-            override fun onError(error: Int) {
-              isInlineListening = false
-              runCatching { recognizer.destroy() }
-              if (activeRecognizer === recognizer) activeRecognizer = null
-              if (error != SpeechRecognizer.ERROR_CLIENT && error != SpeechRecognizer.ERROR_NO_MATCH) {
-                Toast.makeText(context, s.smart.micNotAvailable, Toast.LENGTH_SHORT).show()
-              }
-            }
-
-            override fun onResults(results: Bundle?) {
-              isInlineListening = false
-              val spokenText =
-                results
-                  ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                  ?.firstOrNull()
-                  ?.trim()
-              if (!spokenText.isNullOrBlank()) {
-                performHaptic(haptics, hapticsEnabled)
-                assistantPhrase = spokenText
-                onSendPhrase(spokenText)
-              }
-              runCatching { recognizer.destroy() }
-              if (activeRecognizer === recognizer) activeRecognizer = null
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {}
-
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-          },
-        )
-        val recognizerIntent =
-          Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-          }
-        isInlineListening = true
-        recognizer.startListening(recognizerIntent)
-      }.onFailure {
-        isInlineListening = false
-        Toast.makeText(context, s.smart.micNotAvailable, Toast.LENGTH_SHORT).show()
-      }
-    } else {
-      Toast.makeText(context, s.smart.micNotAvailable, Toast.LENGTH_SHORT).show()
-    }
-  }
-
-  val speechLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-      if (result.resultCode == Activity.RESULT_OK) {
-        val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-        val spokenText = matches?.firstOrNull()?.trim()
-        if (!spokenText.isNullOrBlank()) {
-          performHaptic(haptics, hapticsEnabled)
-          assistantPhrase = spokenText
-          onSendPhrase(spokenText)
-        }
-      }
-    }
-
-  val launchSpeechInput: () -> Unit = {
-    val intent =
-      Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        putExtra(RecognizerIntent.EXTRA_PROMPT, s.smart.micPromptText)
-        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-      }
-    val canResolveActivity =
-      runCatching { intent.resolveActivity(context.packageManager) != null }.getOrDefault(false)
-    if (canResolveActivity) {
-      val launched = runCatching { speechLauncher.launch(intent) }.isSuccess
-      if (!launched) {
-        startInlineSpeechRecognizer()
-      }
-    } else {
-      startInlineSpeechRecognizer()
-    }
-  }
-
-  val permissionLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.RequestPermission(),
-    ) { isGranted ->
-      if (isGranted) {
-        launchSpeechInput()
-      } else {
-        Toast.makeText(context, s.smart.micPermissionRequired, Toast.LENGTH_SHORT).show()
-      }
-    }
-
-  val onMicClick: () -> Unit = {
-    performHaptic(haptics, hapticsEnabled)
-    if (isInlineListening) {
-      isInlineListening = false
-      runCatching {
-        activeRecognizer?.stopListening()
-        activeRecognizer?.cancel()
-        activeRecognizer?.destroy()
-      }
-      activeRecognizer = null
-    } else {
-      val hasPermission =
-        ContextCompat.checkSelfPermission(
-          context,
-          Manifest.permission.RECORD_AUDIO,
-        ) == PackageManager.PERMISSION_GRANTED
-
-      if (hasPermission) {
-        launchSpeechInput()
-      } else {
-        runCatching { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-          .onFailure {
-            Toast.makeText(context, s.smart.micPermissionRequired, Toast.LENGTH_SHORT).show()
-          }
-      }
-    }
-  }
-
-  if (isInlineListening) {
-    AlertDialog(
-      onDismissRequest = {
-        isInlineListening = false
-        runCatching {
-          activeRecognizer?.cancel()
-          activeRecognizer?.destroy()
-        }
-        activeRecognizer = null
-      },
-      icon = {
-        Icon(
-          Icons.Rounded.Mic,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(32.dp),
-        )
-      },
-      title = { Text(s.smart.micListening, style = MaterialTheme.typography.titleMedium) },
-      text = {
-        Text(
-          s.smart.micPromptText,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            isInlineListening = false
-            runCatching {
-              activeRecognizer?.cancel()
-              activeRecognizer?.destroy()
-            }
-            activeRecognizer = null
-          },
-        ) {
-          Text(s.cancel)
-        }
+  val onMicClick =
+    rememberVoiceCommandTrigger(
+      hapticsEnabled = hapticsEnabled,
+      onSpokenCommand = { spokenText ->
+        assistantPhrase = spokenText
+        onSendPhrase(spokenText)
       },
     )
-  }
 
   Surface(
     color = MaterialTheme.colorScheme.surface,

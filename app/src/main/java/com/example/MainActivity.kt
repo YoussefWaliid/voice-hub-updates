@@ -512,6 +512,8 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
                     onSetStripName = viewModel::setStripName,
                     onSetDoubleTapGuard = viewModel::setDoubleTapGuard,
                     onToggleLockedTarget = viewModel::toggleLockedTarget,
+                    onSetKeepHubOutletOn = viewModel::setKeepHubOutletOn,
+                    onToggleConfirmOffOutlet = viewModel::toggleConfirmOffOutlet,
                     onSetEnergyTariffAndCurrency = viewModel::setEnergyTariffAndCurrency,
                     onSaveRoom = viewModel::saveStripRoom,
                     onDeleteRoom = viewModel::deleteStripRoom,

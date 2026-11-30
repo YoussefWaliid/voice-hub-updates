@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.data.model.AutoTimerRule
 import com.example.data.model.CurrentProtectionConfig
+import com.example.data.model.DeviceStateInference
 import com.example.data.model.PowerAutomationRule
 import com.example.data.model.StripConnectionMode
 import com.example.data.model.StripLayoutMode
@@ -110,6 +112,8 @@ fun StripScreen(
   onSetStripName: (String) -> Unit,
   onSetDoubleTapGuard: (Boolean) -> Unit,
   onToggleLockedTarget: (Int) -> Unit,
+  onSetKeepHubOutletOn: (Boolean) -> Unit,
+  onToggleConfirmOffOutlet: (Int) -> Unit,
   onSetEnergyTariffAndCurrency: (Double, String) -> Unit,
   onSaveRoom: (StripRoom) -> Unit,
   onDeleteRoom: (String) -> Unit,
@@ -157,6 +161,7 @@ fun StripScreen(
   var showRenameStripDialog by remember { mutableStateOf(false) }
   var showRenameAllOutletsDialog by remember { mutableStateOf(false) }
   var showAllOffConfirm by remember { mutableStateOf(false) }
+  var confirmTurnOffOutletIdx by remember { mutableStateOf<Int?>(null) }
   var showDirectFailoverDialog by remember { mutableStateOf(false) }
 
   val subRoute = uiState.stripSubRoute
@@ -194,6 +199,8 @@ fun StripScreen(
         onBack = { onNavigateSubRoute(StripSubRoute.SETTINGS) },
         onSetDoubleTap = onSetDoubleTapGuard,
         onToggleLockedTarget = onToggleLockedTarget,
+        onSetKeepHubOutletOn = onSetKeepHubOutletOn,
+        onToggleConfirmOffOutlet = onToggleConfirmOffOutlet,
       )
     StripSubRoute.ENERGY ->
       EnergyConsumptionSubScreen(
@@ -286,6 +293,7 @@ fun StripScreen(
         onOpenDirectGuide = { showDirectFailoverDialog = true },
         onNavigateSubRoute = onNavigateSubRoute,
         onToggleOutlet = onToggleOutlet,
+        onRequestOutletTurnOffConfirm = { idx -> confirmTurnOffOutletIdx = idx },
         onRequestRenameOutlet = { idx -> renamingIndex = idx },
         onRequestMasterOffConfirm = { showAllOffConfirm = true },
         onToggleMasterHub = onToggleMasterHub,
@@ -410,6 +418,37 @@ fun StripScreen(
       },
     )
   }
+
+  confirmTurnOffOutletIdx?.let { idx ->
+    val outletName = uiState.prefs.outletNames[idx] ?: "${s.outletDefaultPrefix} ${idx + 1}"
+    AlertDialog(
+      onDismissRequest = { confirmTurnOffOutletIdx = null },
+      icon = {
+        Icon(
+          Icons.Rounded.WarningAmber,
+          contentDescription = null,
+          tint = ext.bad,
+        )
+      },
+      title = { Text(String.format(s.strip.outletTurnOffConfirmTitle, outletName)) },
+      text = { Text(String.format(s.strip.outletTurnOffConfirmBody, outletName)) },
+      confirmButton = {
+        Button(
+          onClick = {
+            confirmTurnOffOutletIdx = null
+            onToggleOutlet(idx)
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = ext.bad, contentColor = Color.White),
+          modifier = Modifier.testTag("strip_confirm_outlet_turn_off_$idx"),
+        ) {
+          Text(s.strip.outletTurnOffConfirmYes, fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { confirmTurnOffOutletIdx = null }) { Text(s.cancel) }
+      },
+    )
+  }
 }
 
 @Composable
@@ -420,6 +459,7 @@ private fun StripMainDashboard(
   onOpenDirectGuide: () -> Unit,
   onNavigateSubRoute: (StripSubRoute) -> Unit,
   onToggleOutlet: (Int) -> Unit,
+  onRequestOutletTurnOffConfirm: (Int) -> Unit,
   onRequestRenameOutlet: (Int) -> Unit,
   onRequestMasterOffConfirm: () -> Unit,
   onToggleMasterHub: () -> Unit,
@@ -594,9 +634,24 @@ private fun StripMainDashboard(
     // 4. Primary 2x2 Strip Controls (Front and center without scrolling!)
     item(key = "strip_panel_grid", contentType = "strip_panel") {
       val handleOutletTap: (Int) -> Unit = { idx ->
+        val currentlyOn = strip?.o?.getOrNull(idx)?.isOn == true
+        val requiresConfirmOff =
+          currentlyOn && (
+            idx in uiState.stripConfig.confirmOffOutlets ||
+              DeviceStateInference.isPcStripOutlet(
+                outletIndex = idx,
+                outletNames = uiState.prefs.outletNames,
+                commands = uiState.commands,
+                resolvedSlots = uiState.resolvedSlots,
+              )
+          )
         if (idx in lockedSet) {
           performHaptic(haptics, hapticsEnabled, heavy = true)
           onShowToast(s.strip.stripLockBlockedMsg, true)
+        } else if (requiresConfirmOff) {
+          armedOutletIdx = null
+          performHaptic(haptics, hapticsEnabled, heavy = true)
+          onRequestOutletTurnOffConfirm(idx)
         } else if (uiState.stripConfig.doubleTapGuard && armedOutletIdx != idx) {
           performHaptic(haptics, hapticsEnabled)
           armedOutletIdx = idx

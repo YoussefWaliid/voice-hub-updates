@@ -1369,11 +1369,12 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
       }
 
       val strip = _uiState.value.activeStripStatus
+      val excludedHubIdx = DeviceStateInference.resolveProtectedHubOutletIndex(_uiState.value.stripConfig)
       val stripOffOk =
         if (strip == null || !strip.on) {
           skipped += "Power Strip (offline)"
           false
-        } else {
+        } else if (excludedHubIdx !in 0..3) {
           val rStrip = dispatchStripCommand(0, "off")
           if (rStrip.isSuccess) {
             done += "Power Strip"
@@ -1383,6 +1384,32 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
             skipped += "Power Strip"
             false
           }
+        } else {
+          var anyOutletOk = false
+          var allOutletsOk = true
+          for (idx in 0..3) {
+            if (idx == excludedHubIdx) continue
+            val rOutlet = dispatchStripCommand(idx + 1, "off")
+            if (rOutlet.isSuccess) {
+              anyOutletOk = true
+              _uiState.update { sNow ->
+                sNow.copy(
+                  pendingOutlets =
+                    sNow.pendingOutlets + (idx to PendingOutlet(false, System.currentTimeMillis())),
+                )
+              }
+            } else {
+              allOutletsOk = false
+            }
+            delay(140)
+          }
+          if (anyOutletOk) {
+            done += "Power Strip (kept #${excludedHubIdx + 1})"
+          }
+          if (!allOutletsOk) {
+            skipped += "Power Strip"
+          }
+          anyOutletOk
         }
 
       turnOffDevice(ControlDeviceKey.CEIL)
@@ -3080,6 +3107,23 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
         val set = cfg.lockedTargets.toMutableSet()
         if (!set.add(target)) set.remove(target)
         cfg.copy(lockedTargets = set.toList().sorted())
+      }
+    }
+  }
+
+  fun setKeepHubOutletOn(enabled: Boolean) {
+    viewModelScope.launch {
+      featureStore.updateConfig { it.copy(keepHubOutletOnInEverythingOff = enabled) }
+    }
+  }
+
+  fun toggleConfirmOffOutlet(outletIndex: Int) {
+    if (outletIndex !in 0..3) return
+    viewModelScope.launch {
+      featureStore.updateConfig { cfg ->
+        val set = cfg.confirmOffOutlets.toMutableSet()
+        if (!set.add(outletIndex)) set.remove(outletIndex)
+        cfg.copy(confirmOffOutlets = set.toList().sorted())
       }
     }
   }
