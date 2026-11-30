@@ -113,6 +113,7 @@ fun SettingsBottomSheet(
   onAutoSwitchModeChange: (Boolean) -> Unit,
   onAlertOnHubDisconnectChange: (Boolean) -> Unit,
   onBiometricLockChange: (Boolean) -> Unit = {},
+  onVoiceLanguageChange: (String) -> Unit = {},
   isCheckingUpdate: Boolean,
   updateCheckStatus: UpdateCheckStatus?,
   apkDownloadState: ApkDownloadState,
@@ -708,6 +709,48 @@ fun SettingsBottomSheet(
             onCheckedChange = onAlertOnHubDisconnectChange,
             modifier = Modifier.testTag("settings_disconnect_alert_switch"),
           )
+        }
+      }
+
+      // Mic Speech Recognition Language (Arabic ar-EG by default / English en-US)
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              Icons.Rounded.Language,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(s.smart.voiceLangTitle, style = MaterialTheme.typography.titleSmall)
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            val isAr = prefs.voiceLanguage.startsWith("ar", ignoreCase = true)
+            FilterChip(
+              selected = isAr,
+              onClick = { onVoiceLanguageChange("ar-EG") },
+              label = { Text(s.smart.voiceLangArabic) },
+              modifier = Modifier.weight(1f).testTag("settings_voice_lang_ar"),
+            )
+            FilterChip(
+              selected = !isAr,
+              onClick = { onVoiceLanguageChange("en-US") },
+              label = { Text(s.smart.voiceLangEnglish) },
+              modifier = Modifier.weight(1f).testTag("settings_voice_lang_en"),
+            )
+          }
         }
       }
 

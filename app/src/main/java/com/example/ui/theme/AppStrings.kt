@@ -411,6 +411,9 @@ data class SmartStrings(
   val micAudioError: String,
   val micOpenSettingsBtn: String,
   val micPermissionBlockedMsg: String,
+  val voiceLangTitle: String,
+  val voiceLangArabic: String,
+  val voiceLangEnglish: String,
 )
 
 val EnglishSmartStrings =
@@ -460,6 +463,9 @@ val EnglishSmartStrings =
     micAudioError = "Could not record audio from microphone.",
     micOpenSettingsBtn = "Open Settings",
     micPermissionBlockedMsg = "Microphone permission is blocked. Enable it in App Settings to use voice commands.",
+    voiceLangTitle = "Mic Speech Language",
+    voiceLangArabic = "العربية (مصر)",
+    voiceLangEnglish = "English (US)",
   )
 
 val ArabicSmartStrings =
@@ -509,6 +515,9 @@ val ArabicSmartStrings =
     micAudioError = "تعذر تسجيل الصوت من الميكروفون.",
     micOpenSettingsBtn = "فتح الإعدادات",
     micPermissionBlockedMsg = "إذن الميكروفون مرفوض. فعّله من إعدادات التطبيق عشان تستخدم الأوامر الصوتية.",
+    voiceLangTitle = "لغة تفريغ الميكروفون",
+    voiceLangArabic = "العربية (مصر)",
+    voiceLangEnglish = "English (US)",
   )
 
 @Immutable

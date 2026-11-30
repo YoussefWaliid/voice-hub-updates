@@ -54,6 +54,7 @@ data class UserPreferences(
   val alertOnHubDisconnect: Boolean = true,
   val energyCurrency: String = "EGP",
   val biometricLockEnabled: Boolean = false,
+  val voiceLanguage: String = "ar-EG",
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -88,6 +89,7 @@ class PreferencesRepository(private val context: Context) {
     val ALERT_ON_HUB_DISCONNECT = booleanPreferencesKey("alert_on_hub_disconnect")
     val ENERGY_CURRENCY = stringPreferencesKey("energy_currency")
     val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
+    val VOICE_LANGUAGE = stringPreferencesKey("voice_language")
   }
 
   val preferencesFlow: Flow<UserPreferences> =
@@ -134,11 +136,17 @@ class PreferencesRepository(private val context: Context) {
         alertOnHubDisconnect = prefs[Keys.ALERT_ON_HUB_DISCONNECT] ?: true,
         energyCurrency = prefs[Keys.ENERGY_CURRENCY]?.takeIf { it.isNotBlank() } ?: "EGP",
         biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
+        voiceLanguage = prefs[Keys.VOICE_LANGUAGE]?.takeIf { it.isNotBlank() } ?: "ar-EG",
       )
     }
 
   suspend fun setBiometricLockEnabled(enabled: Boolean) {
     context.dataStore.edit { it[Keys.BIOMETRIC_LOCK_ENABLED] = enabled }
+  }
+
+  suspend fun setVoiceLanguage(tag: String) {
+    val clean = tag.trim().ifBlank { "ar-EG" }
+    context.dataStore.edit { it[Keys.VOICE_LANGUAGE] = clean }
   }
 
   suspend fun setConnectionMode(mode: ConnectionMode) {
@@ -342,6 +350,9 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.ENERGY_CURRENCY] = backup.energyCurrency.trim().take(8)
       }
       prefs[Keys.BIOMETRIC_LOCK_ENABLED] = backup.biometricLockEnabled
+      if (backup.voiceLanguage.isNotBlank()) {
+        prefs[Keys.VOICE_LANGUAGE] = backup.voiceLanguage.trim()
+      }
     }
   }
 

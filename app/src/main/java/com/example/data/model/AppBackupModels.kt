@@ -29,6 +29,7 @@ data class AppSettingsBackup(
   val alertOnHubDisconnect: Boolean = true,
   val energyCurrency: String = "EGP",
   val biometricLockEnabled: Boolean = false,
+  val voiceLanguage: String = "ar-EG",
 )
 
 @Immutable

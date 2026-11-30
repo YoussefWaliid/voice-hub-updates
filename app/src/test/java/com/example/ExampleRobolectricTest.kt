@@ -81,4 +81,9 @@ class ExampleRobolectricTest {
       ),
     )
   }
+
+  @Test
+  fun `default voice speech language is Egyptian Arabic ar-EG`() {
+    assertEquals("ar-EG", com.example.data.local.UserPreferences().voiceLanguage)
+  }
 }

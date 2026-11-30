@@ -792,6 +792,7 @@ fun ControlScreen(
     AssistantInputBar(
       placeholder = s.phrasePlaceholder,
       hapticsEnabled = hapticsEnabled,
+      voiceLanguageTag = uiState.prefs.voiceLanguage,
       onSendPhrase = onSendPhrase,
     )
   }
@@ -1502,6 +1503,7 @@ private fun PcKeycapButton(
 private fun AssistantInputBar(
   placeholder: String,
   hapticsEnabled: Boolean,
+  voiceLanguageTag: String,
   onSendPhrase: (String) -> Unit,
 ) {
   val s = LocalAppStrings.current
@@ -1511,6 +1513,7 @@ private fun AssistantInputBar(
   val onMicClick =
     rememberVoiceCommandTrigger(
       hapticsEnabled = hapticsEnabled,
+      voiceLanguageTag = voiceLanguageTag,
       onSpokenCommand = { spokenText ->
         assistantPhrase = spokenText
         onSendPhrase(spokenText)

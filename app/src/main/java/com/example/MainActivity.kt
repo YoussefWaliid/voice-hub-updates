@@ -608,6 +608,7 @@ fun VoiceHubApp(viewModel: VoiceHubViewModel) {
       onAutoSwitchModeChange = viewModel::setAutoSwitchMode,
       onAlertOnHubDisconnectChange = viewModel::setAlertOnHubDisconnect,
       onBiometricLockChange = viewModel::setBiometricLockEnabled,
+      onVoiceLanguageChange = viewModel::setVoiceLanguage,
       isCheckingUpdate = uiState.isCheckingUpdate,
       updateCheckStatus = uiState.updateCheckStatus,
       apkDownloadState = uiState.apkDownloadState,

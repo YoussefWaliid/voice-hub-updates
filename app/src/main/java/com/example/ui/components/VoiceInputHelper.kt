@@ -68,6 +68,7 @@ private enum class InlineSpeechPhase {
 @Composable
 fun rememberVoiceCommandTrigger(
   hapticsEnabled: Boolean,
+  voiceLanguageTag: String = "ar-EG",
   onSpokenCommand: (String) -> Unit,
 ): () -> Unit {
   val context = LocalContext.current
@@ -103,9 +104,17 @@ fun rememberVoiceCommandTrigger(
     }
   }
 
+  fun nextFallbackLanguage(current: String?): String? =
+    when (current) {
+      "ar-EG" -> "ar-SA"
+      "ar-SA" -> "ar"
+      else -> null
+    }
+
   fun startInlineSpeech(
     allowExplicitServiceRetry: Boolean = true,
     allowOnDeviceRetry: Boolean = true,
+    languageTagOverride: String? = voiceLanguageTag.ifBlank { "ar-EG" },
   ) {
     val appContext = context.applicationContext
     val recognizer =
@@ -153,10 +162,28 @@ fun rememberVoiceCommandTrigger(
             runCatching { recognizer.destroy() }
             if (activeRecognizer === recognizer) activeRecognizer = null
 
+            val isLanguageError =
+              error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
+            val nextLang = if (isLanguageError) nextFallbackLanguage(languageTagOverride) else null
+            if (isLanguageError && (nextLang != null || languageTagOverride != null)) {
+              mainHandler.post {
+                if (!isDisposed) {
+                  startInlineSpeech(
+                    allowExplicitServiceRetry = allowExplicitServiceRetry,
+                    allowOnDeviceRetry = allowOnDeviceRetry,
+                    languageTagOverride = nextLang,
+                  )
+                }
+              }
+              return
+            }
+
             val recoverableClientError =
               error == SpeechRecognizer.ERROR_CLIENT ||
                 error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
                 error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                 error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
 
             if (allowExplicitServiceRetry && recoverableClientError &&
@@ -167,6 +194,7 @@ fun rememberVoiceCommandTrigger(
                   startInlineSpeech(
                     allowExplicitServiceRetry = false,
                     allowOnDeviceRetry = allowOnDeviceRetry,
+                    languageTagOverride = languageTagOverride,
                   )
                 }
               }
@@ -185,6 +213,7 @@ fun rememberVoiceCommandTrigger(
                   startInlineSpeech(
                     allowExplicitServiceRetry = false,
                     allowOnDeviceRetry = false,
+                    languageTagOverride = languageTagOverride,
                   )
                 }
               }
@@ -245,6 +274,10 @@ fun rememberVoiceCommandTrigger(
       val intent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
           putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+          if (!languageTagOverride.isNullOrBlank()) {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTagOverride)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTagOverride)
+          }
           putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
           putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
           putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
@@ -291,11 +324,16 @@ fun rememberVoiceCommandTrigger(
     }
 
   val launchSpeechInput: () -> Unit = {
+    val activeLang = voiceLanguageTag.ifBlank { "ar-EG" }
+    val promptLabel =
+      if (activeLang.startsWith("ar")) "تحدث الآن بأمر للـ ESP32..." else s.smart.micPromptText
     val intent =
       Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, activeLang)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, activeLang)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-        putExtra(RecognizerIntent.EXTRA_PROMPT, s.smart.micPromptText)
+        putExtra(RecognizerIntent.EXTRA_PROMPT, promptLabel)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
       }
     val canResolveActivity =
@@ -381,8 +419,14 @@ fun rememberVoiceCommandTrigger(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          val idlePrompt =
+            if (voiceLanguageTag.startsWith("ar", ignoreCase = true)) {
+              "تحدث الآن بالعربية بأمر للـ ESP32..."
+            } else {
+              s.smart.micPromptText
+            }
           Text(
-            text = partialText.ifBlank { s.smart.micPromptText },
+            text = partialText.ifBlank { idlePrompt },
             style = MaterialTheme.typography.bodyMedium,
             color =
               if (partialText.isNotBlank()) MaterialTheme.colorScheme.onSurface
