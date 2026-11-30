@@ -88,7 +88,9 @@ object DirectStripNotifications {
         .setAutoCancel(true)
         .setContentIntent(openIntent)
         .build()
-    context.getSystemService(NotificationManager::class.java)?.notify(id, notif)
+    runCatching {
+      context.getSystemService(NotificationManager::class.java)?.notify(id, notif)
+    }
   }
 }
 
@@ -106,7 +108,7 @@ class DirectStripService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == ACTION_STOP) {
       DirectStripServer.stop()
-      stopForeground(STOP_FOREGROUND_REMOVE)
+      runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
       stopSelf()
       return START_NOT_STICKY
     }
@@ -124,8 +126,13 @@ class DirectStripService : Service() {
           startForeground(DirectStripNotifications.SERVER_NOTIFICATION_ID, notification)
         }
       }.isSuccess
+
     if (!startedFg) {
-      runCatching { startForeground(DirectStripNotifications.SERVER_NOTIFICATION_ID, notification) }
+      // Never return START_STICKY or leave startForegroundService unpromoted on API 34+
+      // (which triggers ForegroundServiceDidNotStartInTimeException). Keep in-app server running.
+      DirectStripServer.start()
+      stopSelf()
+      return START_NOT_STICKY
     }
 
     DirectStripServer.start()
@@ -136,11 +143,13 @@ class DirectStripService : Service() {
           .map { Triple(it.isConnected, it.phoneIp, it.stripMac) }
           .distinctUntilChanged()
           .collect {
-            val nm = getSystemService(NotificationManager::class.java) ?: return@collect
-            nm.notify(
-              DirectStripNotifications.SERVER_NOTIFICATION_ID,
-              buildServerNotification(DirectStripServer.state.value),
-            )
+            runCatching {
+              val nm = getSystemService(NotificationManager::class.java) ?: return@collect
+              nm.notify(
+                DirectStripNotifications.SERVER_NOTIFICATION_ID,
+                buildServerNotification(DirectStripServer.state.value),
+              )
+            }
           }
       }
 
@@ -195,7 +204,9 @@ class DirectStripService : Service() {
 
     fun start(context: Context) {
       val intent = Intent(context, DirectStripService::class.java).setAction(ACTION_START)
-      runCatching { ContextCompat.startForegroundService(context, intent) }
+      runCatching {
+        ContextCompat.startForegroundService(context, intent)
+      }
     }
 
     fun stop(context: Context) {

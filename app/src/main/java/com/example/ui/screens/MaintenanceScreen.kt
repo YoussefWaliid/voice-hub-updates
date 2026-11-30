@@ -81,6 +81,7 @@ import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
 import com.example.ui.util.BiometricAuthHelper
+import com.example.ui.util.findFragmentActivity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -668,7 +669,7 @@ private fun DeviceSubScreen(
           onClick = {
             showRebootConfirm = false
             if (uiState.prefs.biometricLockEnabled) {
-              val act = context as? FragmentActivity
+              val act = context.findFragmentActivity()
               if (act != null && BiometricAuthHelper.canAuthenticate(act)) {
                 BiometricAuthHelper.authenticate(
                   activity = act,

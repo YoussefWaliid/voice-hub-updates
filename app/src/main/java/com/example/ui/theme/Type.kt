@@ -31,6 +31,14 @@ val VoiceHubTypography =
         lineHeight = 40.sp,
         letterSpacing = (-0.8).sp,
       ),
+    headlineMedium =
+      TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp,
+      ),
     headlineSmall =
       TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
@@ -66,6 +74,20 @@ val VoiceHubTypography =
         fontSize = 13.5.sp,
         lineHeight = 19.sp,
       ),
+    bodySmall =
+      TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
+      ),
+    labelLarge =
+      TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+      ),
     labelMedium =
       TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
@@ -75,7 +97,7 @@ val VoiceHubTypography =
       ),
     labelSmall =
       TextStyle(
-        fontFamily = JetBrainsMonoFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 15.sp,

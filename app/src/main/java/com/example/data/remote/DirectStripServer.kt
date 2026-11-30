@@ -64,12 +64,15 @@ object DirectStripServer {
 
   fun start() {
     synchronized(lock) {
-      val ip = resolveLocalWifiIpv4()
-      _state.update { it.copy(phoneIp = ip, lastError = "") }
-      if (serverJob?.isActive == true && serverSocket?.isClosed == false) return
+      if (serverJob?.isActive == true && serverSocket?.isClosed == false) {
+        scope.launch { refreshLocalIp() }
+        return
+      }
       serverJob?.cancel()
       serverJob =
         scope.launch {
+          val ip = resolveLocalWifiIpv4()
+          _state.update { it.copy(phoneIp = ip, lastError = "") }
           runAcceptLoop()
         }
     }
@@ -81,15 +84,17 @@ object DirectStripServer {
       serverJob = null
       runCatching { serverSocket?.close() }
       serverSocket = null
-      dropActiveLocked("stopped")
-      _state.value =
+      dropActiveLocked("stopped", resolveIp = false)
+      _state.update {
         DirectStripServerState(
-          phoneIp = resolveLocalWifiIpv4(),
+          phoneIp = it.phoneIp,
           isListening = false,
           lastClientIp = lastClientIp,
           lastRxNote = lastRxNote,
         )
+      }
     }
+    scope.launch { refreshLocalIp() }
   }
 
   fun restart() {
@@ -440,7 +445,7 @@ object DirectStripServer {
     }
   }
 
-  private fun dropActiveLocked(reason: String) {
+  private fun dropActiveLocked(reason: String, resolveIp: Boolean = true) {
     activeReaderJob?.cancel()
     activeReaderJob = null
     activePollerJob?.cancel()
@@ -452,7 +457,7 @@ object DirectStripServer {
     activeVoltAtMs = 0L
     connectedSinceMs = 0L
     lastTelemetryMs = 0L
-    val ip = resolveLocalWifiIpv4()
+    val ip = if (resolveIp) resolveLocalWifiIpv4() else _state.value.phoneIp
     _state.update { cur ->
       cur.copy(
         phoneIp = ip,

@@ -313,7 +313,9 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
         if (cfg.connectionMode == StripConnectionMode.DIRECT_LAN) {
           if (prevMode != StripConnectionMode.DIRECT_LAN || !DirectStripServer.state.value.isListening) {
             DirectStripServer.start()
-            DirectStripService.start(getApplication())
+            if (isAppForeground.value) {
+              DirectStripService.start(getApplication())
+            }
           }
         } else if (prevMode == StripConnectionMode.DIRECT_LAN) {
           DirectStripService.stop(getApplication())
@@ -603,6 +605,11 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
 
     if (changed && state.prefs.autoSwitchMode) {
       evaluateAutoSwitchMode()
+    }
+
+    if (state.stripConfig.connectionMode == StripConnectionMode.DIRECT_LAN && changed) {
+      DirectStripServer.start()
+      DirectStripService.start(getApplication())
     }
 
     val mqttCfg = state.prefs.toMqttConfig()
@@ -3026,7 +3033,9 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
       featureStore.setConnectionMode(mode)
       if (mode == StripConnectionMode.DIRECT_LAN) {
         DirectStripServer.start()
-        DirectStripService.start(getApplication())
+        if (isAppForeground.value) {
+          DirectStripService.start(getApplication())
+        }
       } else {
         DirectStripService.stop(getApplication())
       }
@@ -3035,7 +3044,9 @@ class VoiceHubViewModel(application: Application) : AndroidViewModel(application
 
   fun restartDirectStripServer() {
     DirectStripServer.restart()
-    DirectStripService.start(getApplication())
+    if (isAppForeground.value) {
+      DirectStripService.start(getApplication())
+    }
     emitToast("Restarted direct server on :10086")
   }
 

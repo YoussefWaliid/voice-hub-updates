@@ -143,9 +143,14 @@ fun StripScreen(
         PackageManager.PERMISSION_GRANTED,
     )
   }
+  var pendingDirectLanAfterNotif by remember { mutableStateOf(false) }
   val notifLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       hasNotifPermission = granted
+      if (pendingDirectLanAfterNotif) {
+        pendingDirectLanAfterNotif = false
+        onSelectConnectionMode(StripConnectionMode.DIRECT_LAN)
+      }
     }
 
   var renamingIndex by remember { mutableStateOf<Int?>(null) }
@@ -268,9 +273,15 @@ fun StripScreen(
             !hasNotifPermission &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
           ) {
-            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            pendingDirectLanAfterNotif = true
+            val launched = runCatching { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }.isSuccess
+            if (!launched) {
+              pendingDirectLanAfterNotif = false
+              onSelectConnectionMode(mode)
+            }
+          } else {
+            onSelectConnectionMode(mode)
           }
-          onSelectConnectionMode(mode)
         },
         onOpenDirectGuide = { showDirectFailoverDialog = true },
         onNavigateSubRoute = onNavigateSubRoute,

@@ -404,6 +404,7 @@ data class SmartStrings(
   val micPromptText: String,
   val micPermissionRequired: String,
   val micListening: String,
+  val micNotAvailable: String,
 )
 
 val EnglishSmartStrings =
@@ -429,12 +430,12 @@ val EnglishSmartStrings =
     shortcutStripOffLong = "Switch off all 4 strip outlets",
     shortcutOpenStripShort = "Power Strip",
     shortcutOpenStripLong = "Open Power Strip dashboard",
-    energyLiveProjectionTitle = "LIVE RATE & MONTHLY FORECAST",
+    energyLiveProjectionTitle = "Live Forecast",
     energyHourlyRateLabel = "Current burn rate",
     energyMonthlyForecastLabel = "Est. 30-day bill",
     energyCurrencyLabel = "Currency (e.g. EGP, USD, SAR)",
-    energyBasedOnHistory = "Based on daily average",
-    energyBasedOnLiveLoad = "Projected from live load",
+    energyBasedOnHistory = "Daily avg",
+    energyBasedOnLiveLoad = "Live load",
     energyPerHourSuffix = "/hr",
     energyPerMonthSuffix = "/mo",
     biometricLockTitle = "Biometric Lock (Dangerous Actions)",
@@ -446,6 +447,7 @@ val EnglishSmartStrings =
     micPromptText = "Speak an ESP32 command...",
     micPermissionRequired = "Microphone permission is required for voice recognition.",
     micListening = "Listening...",
+    micNotAvailable = "Voice recognition is not available on this device.",
   )
 
 val ArabicSmartStrings =
@@ -471,12 +473,12 @@ val ArabicSmartStrings =
     shortcutStripOffLong = "إيقاف كل مخارج المشترك الأربعة",
     shortcutOpenStripShort = "المشترك",
     shortcutOpenStripLong = "فتح لوحة تحكم المشترك",
-    energyLiveProjectionTitle = "معدل الاستهلاك والتوقع الشهري",
-    energyHourlyRateLabel = "التكلفة بالساعة حالياً",
-    energyMonthlyForecastLabel = "الفاتورة المتوقعة (30 يوم)",
+    energyLiveProjectionTitle = "التوقع الشهري",
+    energyHourlyRateLabel = "التكلفة بالساعة",
+    energyMonthlyForecastLabel = "فاتورة 30 يوم",
     energyCurrencyLabel = "العملة (مثلاً EGP أو SAR)",
-    energyBasedOnHistory = "بناءً على متوسط الاستهلاك اليومي",
-    energyBasedOnLiveLoad = "تقدير حسب السحب المباشر الآن",
+    energyBasedOnHistory = "المتوسط اليومي",
+    energyBasedOnLiveLoad = "السحب المباشر",
     energyPerHourSuffix = "/ساعة",
     energyPerMonthSuffix = "/شهر",
     biometricLockTitle = "قفل بالبصمة للأزرار الخطيرة",
@@ -488,6 +490,7 @@ val ArabicSmartStrings =
     micPromptText = "تحدث بأمر للـ ESP32...",
     micPermissionRequired = "إذن الميكروفون مطلوب لاستقبال الأوامر الصوتية.",
     micListening = "جاري الاستماع...",
+    micNotAvailable = "التعرف على الصوت غير متاح على هذا الجهاز.",
   )
 
 @Immutable

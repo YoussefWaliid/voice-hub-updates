@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -155,16 +156,16 @@ fun StripSubHeader(
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = eyebrow,
-        fontFamily = JetBrainsMonoFontFamily,
+        style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold,
-        fontSize = 10.5.sp,
-        letterSpacing = 1.sp,
+        letterSpacing = 0.6.sp,
         color = MaterialTheme.colorScheme.primary,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
       Text(
         text = title,
-        style = MaterialTheme.typography.titleLarge,
+        style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -670,7 +671,7 @@ fun EnergyConsumptionSubScreen(
   val maxOutletKwh = (perOutletKwh.maxOrNull() ?: 0.0).coerceAtLeast(0.001)
 
   val energyColor = MaterialTheme.colorScheme.primary
-  val costColor = Color(0xFF34D399)
+  val costColor = ext.ok
 
   Column(modifier = Modifier.fillMaxSize()) {
     StripSubHeader(
@@ -681,12 +682,12 @@ fun EnergyConsumptionSubScreen(
         Surface(
           onClick = { showTariffDialog = true },
           shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-          border = BorderStroke(1.dp, costColor.copy(alpha = 0.4f)),
-          modifier = Modifier.height(38.dp).testTag("energy_tariff_btn"),
+          color = ext.okSoft,
+          border = BorderStroke(1.dp, costColor.copy(alpha = 0.45f)),
+          modifier = Modifier.height(40.dp).testTag("energy_tariff_btn"),
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
@@ -697,10 +698,19 @@ fun EnergyConsumptionSubScreen(
               modifier = Modifier.size(16.dp),
             )
             Text(
-              text = "${s.strip.energyTariffBtn}: ${EnergyCostCalculator.formatMoney(tariff, currency)}",
+              text = "${s.strip.energyTariffBtn}:",
               style = MaterialTheme.typography.labelMedium,
               fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+            )
+            Text(
+              text = EnergyCostCalculator.formatMoney(tariff, currency),
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = costColor,
+              maxLines = 1,
             )
           }
         }
@@ -709,7 +719,7 @@ fun EnergyConsumptionSubScreen(
 
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 100.dp),
+      contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 100.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       item(key = "range_toggle") {
@@ -743,6 +753,7 @@ fun EnergyConsumptionSubScreen(
                   style = MaterialTheme.typography.labelMedium,
                   fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                   color = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
                 )
               }
             }
@@ -752,33 +763,33 @@ fun EnergyConsumptionSubScreen(
 
       item(key = "summary_cards") {
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          // Total Energy Card (Cyan / Primary)
+          // Total Energy Card
           Surface(
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
           ) {
             Column(
               modifier = Modifier.padding(14.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Box(
-                  modifier = Modifier.size(24.dp).clip(CircleShape).background(energyColor.copy(alpha = 0.15f)),
+                  modifier = Modifier.size(26.dp).clip(CircleShape).background(energyColor.copy(alpha = 0.14f)),
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
                     Icons.Rounded.ElectricBolt,
                     contentDescription = null,
                     tint = energyColor,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(15.dp),
                   )
                 }
                 Text(
@@ -792,19 +803,22 @@ fun EnergyConsumptionSubScreen(
               }
               Row(
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
               ) {
                 Text(
                   text = String.format(Locale.US, "%.2f", totalKwh),
-                  style = MaterialTheme.typography.headlineMedium,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 23.sp,
+                  lineHeight = 28.sp,
                   fontWeight = FontWeight.Bold,
                   color = energyColor,
+                  maxLines = 1,
                 )
                 Text(
                   text = "kWh",
                   style = MaterialTheme.typography.labelMedium,
                   fontWeight = FontWeight.Bold,
-                  color = energyColor.copy(alpha = 0.8f),
+                  color = energyColor.copy(alpha = 0.85f),
                   modifier = Modifier.padding(bottom = 3.dp),
                 )
               }
@@ -818,30 +832,30 @@ fun EnergyConsumptionSubScreen(
             }
           }
 
-          // Estimated Cost Card (Emerald Green)
+          // Estimated Cost Card
           Surface(
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
           ) {
             Column(
               modifier = Modifier.padding(14.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Box(
-                  modifier = Modifier.size(24.dp).clip(CircleShape).background(costColor.copy(alpha = 0.15f)),
+                  modifier = Modifier.size(26.dp).clip(CircleShape).background(costColor.copy(alpha = 0.14f)),
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
                     Icons.Rounded.Payments,
                     contentDescription = null,
                     tint = costColor,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(15.dp),
                   )
                 }
                 Text(
@@ -855,7 +869,9 @@ fun EnergyConsumptionSubScreen(
               }
               Text(
                 text = EnergyCostCalculator.formatMoney(totalCost, currency),
-                style = MaterialTheme.typography.headlineMedium,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 23.sp,
+                lineHeight = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = costColor,
                 maxLines = 1,
@@ -888,51 +904,63 @@ fun EnergyConsumptionSubScreen(
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
               ) {
                 Icon(
                   Icons.Rounded.Timeline,
                   contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
+                  tint = energyColor,
                   modifier = Modifier.size(18.dp),
                 )
                 Text(
                   text = s.smart.energyLiveProjectionTitle,
-                  style = MaterialTheme.typography.labelMedium,
+                  style = MaterialTheme.typography.titleSmall,
                   fontWeight = FontWeight.Bold,
                   color = MaterialTheme.colorScheme.onSurface,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
+              Spacer(Modifier.width(8.dp))
               Surface(
                 shape = CircleShape,
-                color = ext.well,
+                color = ext.chip,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline),
               ) {
                 Text(
                   text = if (forecast.basedOnHistory) s.smart.energyBasedOnHistory else s.smart.energyBasedOnLiveLoad,
                   style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                  maxLines = 1,
+                  softWrap = false,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
               }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
 
             Row(
-              modifier = Modifier.fillMaxWidth(),
+              modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
               horizontalArrangement = Arrangement.spacedBy(12.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
               // Left: Current burn rate (Cost per hour)
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                   text = s.smart.energyHourlyRateLabel,
-                  style = MaterialTheme.typography.labelSmall,
+                  style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                   text = "${EnergyCostCalculator.formatMoney(forecast.hourlyCostAtLiveLoad, currency, decimals = 3)}${s.smart.energyPerHourSuffix}",
-                  style = MaterialTheme.typography.titleMedium,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 16.sp,
+                  lineHeight = 22.sp,
                   fontWeight = FontWeight.Bold,
                   color = costColor,
                   maxLines = 1,
@@ -940,34 +968,40 @@ fun EnergyConsumptionSubScreen(
                 )
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   Box(
                     modifier = Modifier.size(6.dp).clip(CircleShape).background(energyColor),
                   )
                   Text(
                     text = "${String.format(Locale.US, "%.0f", liveWatts)} W",
-                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                   )
                 }
               }
 
               VerticalDivider(
-                modifier = Modifier.height(48.dp),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxHeight().padding(vertical = 2.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
               )
 
               // Right: Est. 30-day bill (Cost per month)
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                   text = s.smart.energyMonthlyForecastLabel,
-                  style = MaterialTheme.typography.labelSmall,
+                  style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                   text = "${EnergyCostCalculator.formatMoney(forecast.projectedMonthlyCost, currency)}${s.smart.energyPerMonthSuffix}",
-                  style = MaterialTheme.typography.titleMedium,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 16.sp,
+                  lineHeight = 22.sp,
                   fontWeight = FontWeight.Bold,
                   color = costColor,
                   maxLines = 1,
@@ -975,15 +1009,17 @@ fun EnergyConsumptionSubScreen(
                 )
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   Box(
                     modifier = Modifier.size(6.dp).clip(CircleShape).background(energyColor),
                   )
                   Text(
                     text = "${String.format(Locale.US, "%.2f", forecast.projectedDailyKwh)} kWh/d",
-                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                   )
                 }
               }
@@ -999,7 +1035,7 @@ fun EnergyConsumptionSubScreen(
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -1007,7 +1043,8 @@ fun EnergyConsumptionSubScreen(
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
               ) {
                 Icon(
                   Icons.Rounded.BarChart,
@@ -1019,21 +1056,26 @@ fun EnergyConsumptionSubScreen(
                   text = s.strip.energyDailyChartTitle,
                   style = MaterialTheme.typography.titleSmall,
                   fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
+              Spacer(Modifier.width(8.dp))
               val picked = selectedBarIndex?.let { records.getOrNull(it) }
               Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = if (picked != null) energyColor.copy(alpha = 0.15f) else Color.Transparent,
+                color = if (picked != null) energyColor.copy(alpha = 0.14f) else ext.well,
               ) {
                 Text(
                   text =
                     if (picked != null) "${picked.dateKey.takeLast(5)} · ${String.format(Locale.US, "%.3f kWh", picked.totalKwh)}"
                     else s.strip.energyTapBarHint,
                   style = MaterialTheme.typography.labelSmall,
+                  fontFamily = if (picked != null) JetBrainsMonoFontFamily else MaterialTheme.typography.labelSmall.fontFamily,
                   fontWeight = FontWeight.SemiBold,
                   color = if (picked != null) energyColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                  maxLines = 1,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
               }
             }
@@ -1048,20 +1090,20 @@ fun EnergyConsumptionSubScreen(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .height(130.dp)
+                    .height(132.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(ext.well),
                 contentAlignment = Alignment.Center,
               ) {
                 Column(
                   horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.spacedBy(6.dp),
-                  modifier = Modifier.padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                  modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
                   Icon(
                     Icons.Rounded.BarChart,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                     modifier = Modifier.size(32.dp),
                   )
                   Text(
@@ -1077,7 +1119,7 @@ fun EnergyConsumptionSubScreen(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .height(140.dp)
+                    .height(144.dp)
                     .pointerInput(records) {
                       detectTapGestures { offset ->
                         if (records.isNotEmpty() && size.width > 0) {
@@ -1093,7 +1135,6 @@ fun EnergyConsumptionSubScreen(
                 val topPad = 8f
                 val chartH = (size.height - topPad - 6f).coerceAtLeast(10f)
 
-                // Average dashed line
                 val avgRatio = (avgDayKwh / maxVal).toFloat().coerceIn(0f, 1f)
                 val avgY = topPad + chartH * (1f - avgRatio)
                 drawLine(
@@ -1138,7 +1179,7 @@ fun EnergyConsumptionSubScreen(
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
               text = s.strip.energyByOutletTitle,
-              style = MaterialTheme.typography.titleMedium,
+              style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.Bold,
             )
             for (idx in 0..3) {
@@ -1147,7 +1188,7 @@ fun EnergyConsumptionSubScreen(
               val cost = kwh * tariff
               val ratio = (kwh / maxOutletKwh).toFloat().coerceIn(0f, 1f)
 
-              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.SpaceBetween,
@@ -1156,19 +1197,20 @@ fun EnergyConsumptionSubScreen(
                   Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f),
                   ) {
                     Box(
                       modifier =
                         Modifier
-                          .size(22.dp)
+                          .size(24.dp)
                           .clip(CircleShape)
-                          .background(energyColor.copy(alpha = 0.15f)),
+                          .background(energyColor.copy(alpha = 0.14f)),
                       contentAlignment = Alignment.Center,
                     ) {
                       Text(
                         text = "${idx + 1}",
-                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = energyColor,
                       )
@@ -1188,20 +1230,24 @@ fun EnergyConsumptionSubScreen(
                   ) {
                     Text(
                       text = String.format(Locale.US, "%.3f kWh", kwh),
-                      style = MaterialTheme.typography.labelMedium,
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 12.sp,
                       fontWeight = FontWeight.Bold,
                       color = energyColor,
+                      maxLines = 1,
                     )
                     Text(
                       text = "·",
-                      style = MaterialTheme.typography.labelSmall,
+                      style = MaterialTheme.typography.bodySmall,
                       color = MaterialTheme.colorScheme.outline,
                     )
                     Text(
                       text = EnergyCostCalculator.formatMoney(cost, currency),
-                      style = MaterialTheme.typography.labelMedium,
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 12.sp,
                       fontWeight = FontWeight.Bold,
                       color = costColor,
+                      maxLines = 1,
                     )
                   }
                 }
